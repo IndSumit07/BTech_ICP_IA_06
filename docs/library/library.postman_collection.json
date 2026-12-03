@@ -1,0 +1,116 @@
+{
+  "info": {
+    "name": "PS06 Library & Streaming (Member 4)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "token", "value": "" },
+    { "key": "trackId", "value": "31" },
+    { "key": "roomCode", "value": "JAM1" },
+    { "key": "ticket", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "List & Search Tracks",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tracks?search=Solstice&genre=Ambient&page=1&limit=12"
+      }
+    },
+    {
+      "name": "Get Single Track Metadata",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tracks/{{trackId}}"
+      }
+    },
+    {
+      "name": "Get Track Cover Artwork",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tracks/{{trackId}}/cover"
+      }
+    },
+    {
+      "name": "Issue 10s Preview Ticket",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"preview\":true}" },
+        "url": "{{baseUrl}}/tracks/{{trackId}}/ticket"
+      }
+    },
+    {
+      "name": "Issue Room Playback Ticket",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"code\":\"{{roomCode}}\",\"preview\":false}" },
+        "url": "{{baseUrl}}/tracks/{{trackId}}/ticket"
+      }
+    },
+    {
+      "name": "Stream Track with Byte Range",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Range", "value": "bytes=0-1023" }],
+        "url": "{{baseUrl}}/tracks/{{trackId}}/stream?ticket={{ticket}}"
+      }
+    },
+    {
+      "name": "Admin Global Upload",
+      "request": {
+        "method": "POST",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "title", "value": "Admin Demo Track", "type": "text" },
+            { "key": "artist", "value": "PulseSync", "type": "text" },
+            { "key": "genre", "value": "Ambient", "type": "text" },
+            { "key": "licence", "value": "CC0-1.0", "type": "text" },
+            { "key": "audio", "type": "file", "src": "" }
+          ]
+        },
+        "url": "{{baseUrl}}/admin/tracks"
+      }
+    },
+    {
+      "name": "Host Private Room Upload",
+      "request": {
+        "method": "POST",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "title", "value": "Private Jam", "type": "text" },
+            { "key": "artist", "value": "Room Host", "type": "text" },
+            { "key": "genre", "value": "Lo-fi", "type": "text" },
+            { "key": "licence", "value": "OWN", "type": "text" },
+            { "key": "audio", "type": "file", "src": "" }
+          ]
+        },
+        "url": "{{baseUrl}}/rooms/{{roomCode}}/tracks"
+      }
+    },
+    {
+      "name": "Admin Library Stats",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/stats"
+      }
+    },
+    {
+      "name": "Admin Toggle Track Active",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"active\":false}" },
+        "url": "{{baseUrl}}/admin/tracks/{{trackId}}"
+      }
+    }
+  ]
+}
