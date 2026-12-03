@@ -30,8 +30,9 @@ export async function startServer(overrides = {}) {
   const httpServer = http.createServer(composed.app);
   io.attach(httpServer);
 
-  await new Promise((resolve) => {
-    httpServer.listen(overrides.port ?? config.port, resolve);
+  await new Promise((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(overrides.port ?? config.port, overrides.host, resolve);
   });
 
   const address = httpServer.address();
@@ -82,3 +83,4 @@ if (isEntrypoint) {
     process.exit(1);
   }
 }
+

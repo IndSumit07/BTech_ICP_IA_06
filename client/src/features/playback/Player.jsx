@@ -54,6 +54,9 @@ export function Player({ session, socket, room, media }) {
     return member?.name ?? currentItem.addedBy;
   }, [currentItem?.addedBy, room?.members]);
 
+  const driftRef=useRef(0);
+  const synchronize=useRef(null);
+  synchronize.current=syncAudioToServer;
   // Clock sync lifecycle
   useEffect(() => {
     if (!socket) return undefined;
@@ -63,11 +66,11 @@ export function Player({ session, socket, room, media }) {
 
     const onVisibility = () => {
       clock.handleVisibilityChange(document.visibilityState);
-      if (document.visibilityState === 'visible') syncAudioToServer();
+      if (document.visibilityState === 'visible') synchronize.current();
     };
     const onReconnect = () => {
       clock.handleReconnect();
-      syncAudioToServer();
+      synchronize.current();
     };
 
     document.addEventListener('visibilitychange', onVisibility);
@@ -168,7 +171,7 @@ export function Player({ session, socket, room, media }) {
   }
 
   useEffect(() => {
-    syncAudioToServer();
+    synchronize.current();
   }, [playback?.version, playback?.isPlaying, playback?.positionMs, audioUrl]);
 
   // 1-second drift loop + 15-second preload (Q-3 P1)
@@ -182,6 +185,7 @@ export function Player({ session, socket, room, media }) {
       setDisplayPosMs(expected);
 
       const d = computeDriftMs(audio.currentTime, playback, serverNow);
+      driftRef.current=d;
       setDriftMs(d);
 
       const decision = decideCorrection(d, { isPlaying: playback.isPlaying, isBuffering });
@@ -226,10 +230,10 @@ export function Player({ session, socket, room, media }) {
   useEffect(() => {
     if (!socket || !room?.code || !trackId) return undefined;
     const id = setInterval(() => {
-      socket.emit('client:drift', { driftMs });
+      socket.emit('client:drift', { driftMs: driftRef.current });
     }, 5000);
     return () => clearInterval(id);
-  }, [socket, room?.code, trackId, driftMs]);
+  }, [socket, room?.code, trackId]);
 
   function sendCommand(action, extra = {}) {
     if (!socket || !canControl) return;

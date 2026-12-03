@@ -9,7 +9,8 @@
     "start": "node src/app/main.js",
     "seed": "node scripts/seed.js",
     "test": "node --test",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "demo": "node scripts/demo.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

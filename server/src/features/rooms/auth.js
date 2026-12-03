@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import {
@@ -129,6 +130,11 @@ export function createAuthService({
 export function registerAuthRoutes({ router, authService, requireAuth, authLimiter }) {
   const limitMiddleware = authLimiter ? [authLimiter] : [];
 
+  router.post('/auth/guest', ...limitMiddleware, validateBody(registerSchema.pick({name:true})),
+    asyncHandler(async (req,res)=>{
+      const session=await authService.register({name:req.body.name,email:randomUUID()+'@guest.invalid',password:randomUUID()});
+      return created(res,session,'Guest session started');
+    }));
   router.post(
     '/auth/register',
     ...limitMiddleware,

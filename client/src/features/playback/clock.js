@@ -54,6 +54,7 @@ export function createClockSync({
       const finish = (payload) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timeout);
         if (typeof socket.off === 'function') {
           socket.off('time:pong', onPong);
         }
@@ -74,6 +75,7 @@ export function createClockSync({
         socket.on('time:pong', onPong);
       }
 
+      const timeout=setTimeout(()=>finish(null),1500);
       socket.emit('time:ping', { t0 }, (ack) => {
         if (ack?.success && ack?.data) {
           finish(ack.data);

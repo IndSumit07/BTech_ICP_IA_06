@@ -166,6 +166,7 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
         authContext = { userId: String(req.user.id), code, preview };
       }
 
+      if(authContext.code) await assertRoomMember(authContext.code,authContext.userId);
       await trackStore.getPlayable(trackId, authContext.code);
       const raw = await trackStore.findRawById(trackId);
       if (!raw) throw libraryError(404, "TRACK_NOT_FOUND", "Track not found");

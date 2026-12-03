@@ -421,7 +421,7 @@ export function createTrackStore(db, { mediaDir } = {}) {
     });
     return {
       ...result,
-      items: result.items.map(toPublicTrack),
+      items: result.items.map(row=>includeInactive ? {...toPublicTrack(row),active:row.active!==false} : toPublicTrack(row)),
     };
   }
 

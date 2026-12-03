@@ -155,6 +155,10 @@ export function AppProvider({
     const onMembers = (data) =>
       setRoom((prev) => foldRoomEvent(prev, "room:members", data));
 
+    const removed=({reason})=>{activeCodeRef.current=null;setRoom(null);setRoomError(reason || "You left the room");};
+    const ended=()=>onSessionChange(null);
+    for(const event of ["room:kicked","room:banned","room:closed"]) client.on(event,removed);
+    client.on("auth:revoked",ended);
     client.on("connect", onConnect);
     client.on("disconnect", onDisconnect);
     client.on("room:snapshot", onSnapshot);
@@ -163,6 +167,8 @@ export function AppProvider({
     client.on("room:members", onMembers);
 
     return () => {
+      for(const event of ["room:kicked","room:banned","room:closed"]) client.off(event,removed);
+      client.off("auth:revoked",ended);
       client.off("connect", onConnect);
       client.off("disconnect", onDisconnect);
       client.off("room:snapshot", onSnapshot);
@@ -172,7 +178,7 @@ export function AppProvider({
       client.disconnect?.();
       setSocketConnected(false);
     };
-  }, [session?.token, socketFactory]);
+  }, [session?.token, socketFactory,onSessionChange]);
 
   const joinRoom = useCallback(
     async (code) => {

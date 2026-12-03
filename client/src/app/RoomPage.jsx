@@ -35,6 +35,13 @@ export function RoomPage({ features }) {
   } = useAppContext();
 
   const [activeTab, setActiveTab] = useState("queue");
+  const [guestName,setGuestName]=useState("");
+  const [guestError,setGuestError]=useState("");
+  async function joinAsGuest(event){
+    event.preventDefault();
+    try{onSessionChange(await api("/auth/guest",{method:"POST",body:{name:guestName.trim()}}));}
+    catch(err){setGuestError(err.message);}
+  }
   const [copied, setCopied] = useState(false);
   const tabRefs = useRef([]);
   const pickerInputRef = useRef(null);
@@ -77,7 +84,8 @@ export function RoomPage({ features }) {
     return (
       <section className="ps-card">
         <h1>Sign in to join room {code}</h1>
-        <p>Rooms require an authenticated listener session.</p>
+        <form onSubmit={joinAsGuest}><label>Guest name <input required minLength={2} maxLength={50} value={guestName} onChange={e=>setGuestName(e.target.value)}/></label> <button>Join as guest</button></form>
+        {guestError&&<p role="alert">{guestError}</p>}
         {Auth ? (
           <Auth
             session={session}
