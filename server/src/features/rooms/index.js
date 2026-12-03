@@ -133,9 +133,49 @@ export function createFeature(ctx) {
           role: demo.role,
         });
       }
-      seededUsers.push({ id: String(user._id), email: user.email, role: user.role });
+      seededUsers.push({
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      });
     }
-    return { users: seededUsers };
+
+    const hostUser = seededUsers.find((u) => u.email === 'host@jamsync.local');
+    const djUser = seededUsers.find((u) => u.email === 'dj@jamsync.local');
+    const listenerUser = seededUsers.find((u) => u.email === 'listener@jamsync.local');
+
+    let demoRoom = await ctx.models.Room.findOne({ code: 'LOUNGE' });
+    if (!demoRoom && hostUser) {
+      const now = Date.now();
+      const members = [
+        { userId: hostUser.id, name: hostUser.name, role: 'HOST', joinedAt: now, muted: false },
+      ];
+      if (djUser) {
+        members.push({ userId: djUser.id, name: djUser.name, role: 'DJ', joinedAt: now + 1, muted: false });
+      }
+      if (listenerUser) {
+        members.push({ userId: listenerUser.id, name: listenerUser.name, role: 'LISTENER', joinedAt: now + 2, muted: false });
+      }
+      demoRoom = await ctx.models.Room.create({
+        code: 'LOUNGE',
+        name: 'JamSync Demo Lounge',
+        coverUrl: '',
+        isPublic: true,
+        status: 'ACTIVE',
+        hostId: hostUser.id,
+        settings: { whoCanAdd: 'EVERYONE', skipThresholdPct: 60 },
+        members,
+        bannedUserIds: [],
+        emptySince: null,
+        createdAtMs: now,
+      });
+    }
+
+    return {
+      users: seededUsers,
+      room: demoRoom ? { code: demoRoom.code, name: demoRoom.name } : null,
+    };
   }
 
   return {

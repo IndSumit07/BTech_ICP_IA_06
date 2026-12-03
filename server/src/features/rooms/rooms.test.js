@@ -199,3 +199,19 @@ test('socket room:join, rejoin, multiple tabs, and room switching maintain prese
   assert.equal(composed.ports.rooms.activeIds(room.code).length, 1);
   assert.equal(composed.ports.rooms.activeIds(room2.code).length, 1);
 });
+
+test('rooms seed is idempotent across repeated runs', async (t) => {
+  const { composed } = await setupRoomServer(t);
+  const roomsFeature = composed.features.find((f) => f.name === 'rooms')?.feature;
+  assert.ok(roomsFeature);
+
+  const first = await roomsFeature.seed();
+  const second = await roomsFeature.seed();
+
+  assert.equal(first.users.length, 4);
+  assert.equal(second.users.length, 4);
+  assert.equal(first.room.code, 'LOUNGE');
+  assert.equal(second.room.code, 'LOUNGE');
+  assert.equal(await composed.models.User.countDocuments({}), 4);
+  assert.equal(await composed.models.Room.countDocuments({ code: 'LOUNGE' }), 1);
+});

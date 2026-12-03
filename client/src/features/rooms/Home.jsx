@@ -4,8 +4,11 @@ import './rooms.css';
 export function Home({ session, api, navigate, onSessionChange }) {
   const [joinCode, setJoinCode] = useState('');
   const [roomName, setRoomName] = useState('');
+  const [coverUrl, setCoverUrl] = useState('');
   const [isPublic, setIsPublic] = useState(true);
+  const [search, setSearch] = useState('');
   const [publicRooms, setPublicRooms] = useState([]);
+  const [recentRooms, setRecentRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [roomsError, setRoomsError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -13,29 +16,34 @@ export function Home({ session, api, navigate, onSessionChange }) {
 
   const joinInputId = useId();
   const roomNameId = useId();
+  const coverUrlId = useId();
+  const searchId = useId();
 
   useEffect(() => {
     let cancelled = false;
-    async function fetchPublicRooms() {
+    async function fetchRooms() {
       if (!session?.token) {
         setPublicRooms([]);
+        setRecentRooms([]);
         return;
       }
       setLoadingRooms(true);
       setRoomsError('');
       try {
-        const data = await api('/rooms/public');
+        const qs = search.trim()
+          ? `?search=${encodeURIComponent(search.trim())}&limit=12`
+          : '?limit=12';
+        const [pubData, recData] = await Promise.all([
+          api(`/rooms/public${qs}`),
+          api('/rooms/recent').catch(() => ({ items: [] })),
+        ]);
         if (!cancelled) {
-          setPublicRooms(Array.isArray(data?.items) ? data.items : []);
+          setPublicRooms(Array.isArray(pubData?.items) ? pubData.items : []);
+          setRecentRooms(Array.isArray(recData?.items) ? recData.items : []);
         }
       } catch (err) {
         if (!cancelled) {
-          // Room discovery routes land in Milestone 2; treat 404 gracefully in Milestone 1 shell
-          if (err?.status === 404 || err?.code === 'NOT_FOUND') {
-            setPublicRooms([]);
-          } else {
-            setRoomsError(err?.message || 'Unable to load public rooms');
-          }
+          setRoomsError(err?.message || 'Unable to load rooms');
         }
       } finally {
         if (!cancelled) {
@@ -43,11 +51,11 @@ export function Home({ session, api, navigate, onSessionChange }) {
         }
       }
     }
-    fetchPublicRooms();
+    fetchRooms();
     return () => {
       cancelled = true;
     };
-  }, [api, session?.token]);
+  }, [api, session?.token, search]);
 
   async function handleSignOut() {
     setActionError('');
@@ -63,9 +71,11 @@ export function Home({ session, api, navigate, onSessionChange }) {
   function handleJoinSubmit(event) {
     event.preventDefault();
     setActionError('');
-    const cleanCode = joinCode.trim().toUpperCase();
+    const raw = joinCode.trim();
+    const match = /\/room\/([A-Za-z0-9_-]+)/i.exec(raw);
+    const cleanCode = (match ? match[1] : raw).toUpperCase();
     if (!cleanCode) {
-      setActionError('Enter a room invite code');
+      setActionError('Enter a room invite code or link');
       return;
     }
     navigate(`/room/${cleanCode}`);
@@ -83,7 +93,11 @@ export function Home({ session, api, navigate, onSessionChange }) {
     try {
       const data = await api('/rooms', {
         method: 'POST',
-        body: { name: cleanName, isPublic },
+        body: {
+          name: cleanName,
+          coverUrl: coverUrl.trim(),
+          isPublic,
+        },
       });
       if (data?.code) {
         navigate(`/room/${data.code}`);
@@ -148,6 +162,19 @@ export function Home({ session, api, navigate, onSessionChange }) {
                     placeholder="Late Night Lo-Fi"
                   />
                 </div>
+                <div className="rooms-field">
+                  <label className="rooms-label" htmlFor={coverUrlId}>
+                    Cover image URL (optional)
+                  </label>
+                  <input
+                    id={coverUrlId}
+                    type="url"
+                    className="rooms-input"
+                    value={coverUrl}
+                    onChange={(e) => setCoverUrl(e.target.value)}
+                    placeholder="https://example.com/cover.jpg"
+                  />
+                </div>
                 <label className="rooms-label" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <input
                     type="checkbox"
@@ -167,19 +194,19 @@ export function Home({ session, api, navigate, onSessionChange }) {
             </section>
 
             <section className="rooms-card" aria-label="Join with invite code">
-              <h2 className="rooms-title">Join by code</h2>
+              <h2 className="rooms-title">Join by code or link</h2>
               <form className="rooms-form" onSubmit={handleJoinSubmit} style={{ marginTop: '0.75rem' }}>
                 <div className="rooms-field">
                   <label className="rooms-label" htmlFor={joinInputId}>
-                    Invite code
+                    Invite code or URL
                   </label>
                   <input
                     id={joinInputId}
                     type="text"
                     className="rooms-input"
                     value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="ABC123"
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    placeholder="LOUNGE or /room/LOUNGE"
                   />
                 </div>
                 <button type="submit" className="rooms-btn">
@@ -189,8 +216,48 @@ export function Home({ session, api, navigate, onSessionChange }) {
             </section>
           </div>
 
+          {recentRooms.length > 0 ? (
+            <section className="rooms-card" aria-label="Recent rooms">
+              <h2 className="rooms-title">Recent rooms</h2>
+              <ul className="rooms-list">
+                {recentRooms.map((item) => (
+                  <li key={item.code} className="rooms-list-item">
+                    <div>
+                      <strong>{item.name}</strong>
+                      <p className="rooms-subtitle">
+                        Code {item.code} · {item.activeCount ?? 0} listening
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="rooms-btn"
+                      onClick={() => navigate(`/room/${item.code}`)}
+                    >
+                      Rejoin
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section className="rooms-card" aria-label="Public rooms">
-            <h2 className="rooms-title">Public rooms</h2>
+            <div className="rooms-header">
+              <h2 className="rooms-title">Public rooms</h2>
+              <div className="rooms-field" style={{ minWidth: '210px' }}>
+                <label className="rooms-label" htmlFor={searchId}>
+                  Search rooms
+                </label>
+                <input
+                  id={searchId}
+                  type="search"
+                  className="rooms-input"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by name or code"
+                />
+              </div>
+            </div>
             {loadingRooms ? (
               <p className="rooms-subtitle">Loading rooms...</p>
             ) : roomsError ? (
@@ -198,7 +265,7 @@ export function Home({ session, api, navigate, onSessionChange }) {
                 {roomsError}
               </div>
             ) : publicRooms.length === 0 ? (
-              <p className="rooms-subtitle">No active public rooms yet. Create one to start listening.</p>
+              <p className="rooms-subtitle">No active public rooms match your search.</p>
             ) : (
               <ul className="rooms-list">
                 {publicRooms.map((item) => (
@@ -207,6 +274,7 @@ export function Home({ session, api, navigate, onSessionChange }) {
                       <strong>{item.name}</strong>
                       <p className="rooms-subtitle">
                         Code {item.code} · {item.activeCount ?? 0} listening
+                        {item.currentTrack?.trackId ? ` · Track ${item.currentTrack.trackId}` : ''}
                       </p>
                     </div>
                     <button
