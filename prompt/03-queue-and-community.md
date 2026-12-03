@@ -1,8 +1,12 @@
 # Member 3 · Shared queue, votes and room activity
 
-Use this file as the starting prompt for member 3's AI session. Work on branch `codex/community`.
+Use this file as the starting prompt for member 3's AI session. Work on main using the milestone publishing steps in the team contract.
 
 You own Q-1, the voting/queue half of Q-2, SOC-1 and HIST-1. Give every joined device the same queue and make it possible to see who contributed each track.
+
+## MERN implementation
+
+Build your assigned part of the complete MERN application using MongoDB with Mongoose, Express on Node.js, React with Vite, and Socket.IO for live events. Route queue edits and skip ballots through the serialized Node.js room mutation, store chat and history in MongoDB, expose stats via Express and render the live results in React. Supporting npm packages are allowed. Coordinate manifest and lockfile changes with M1 (server) or M4 (client). Use the shared environment keys in TEAM-CONTRACT.md.
 
 ## Before editing
 
@@ -16,7 +20,7 @@ fullstack-exam/
   SPEC.md, PROMPTS.md, .gitignore     M1 | integration spec, compiled actual prompt log, ignores
   Readme.md, MUSIC.md                M4 | setup/submission guide and verified track credits
   client/
-    package*.json, .env.example      M4 | includes package-lock.json
+    package*.json, .env.example, .env      M4 | includes package-lock.json
     index.html, vite.config.js       M4 | client build, lint/format config also M4
     src/app/                         M4 | main.jsx, App.jsx, RoomPage.jsx, theme.css
     src/features/rooms/              M1 | index.js, Home.jsx, Members.jsx, Auth.jsx
@@ -24,7 +28,7 @@ fullstack-exam/
     src/features/community/          M3 | index.js, Queue.jsx, Chat.jsx, Profile.jsx
     src/features/library/            M4 | index.js, Library.jsx, TrackPicker.jsx, Admin.jsx
   server/
-    package*.json, .env.example      M1 | includes package-lock.json, server lint/format config
+    package*.json, .env.example, .env      M1 | includes package-lock.json, server lint/format config
     src/app/                         M1 | main.js, compose.js, roomStore.js, security.js
     src/features/rooms/              M1 | index.js, auth.js, membership.js, models.js
     src/features/playback/           M2 | index.js, state.js, timer.js, handlers.js
@@ -58,4 +62,4 @@ Add automated integration checks for concurrent queue edits, stale versions, una
 
 As part of the team seed library, verify ten playable tracks in your assigned batch (21–30). Each member records source, artist, cover rights, licence, attribution and verified audio reference in `docs/community/tracks.md`. Coordinate genre coverage and duplicates before sourcing. M4 imports the four batches into the seed and MUSIC.md.
 
-Work through one milestone at a time. For each, deliver a working increment and an acceptance check, then have the contributor review the diff and commit it under their own account. Across the four milestones include automated success, denial/failure and recovery or concurrency cases, plus an integrated check with real services. Validate applicable forms and API/socket inputs, loading/empty/error/success states, keyboard use and mobile layout. Use one feature PR, review one teammate's PR and give one viva-ready demo. Log the exact checks run, observed outcomes and anything needing a teammate or physical device. Compare planned and actual effort at the midpoint so the team can rebalance before the final merge.
+Work through one milestone at a time. For each, deliver a working increment and an acceptance check, then have the contributor review the diff and commit it under their own account. Across the four milestones include automated success, denial/failure and recovery or concurrency cases, plus an integrated check with real services. Validate applicable forms and API/socket inputs, loading/empty/error/success states, keyboard use and mobile layout. Review one teammate's milestone diff and give one viva-ready demo. Log the exact checks run, observed outcomes and anything needing a teammate or physical device. Compare planned and actual effort at the midpoint so the team can rebalance before the final merge.
