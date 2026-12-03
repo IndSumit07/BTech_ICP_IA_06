@@ -2,6 +2,12 @@
 
 A full-stack MERN + Socket.IO synchronized listening room platform where listeners join rooms, vote on a shared queue, chat with live reactions, and stay in tight audio sync across laptop and mobile devices.
 
+## Run with MongoDB and Cloudinary
+
+Set MONGO_URI, JWT_SECRET and CLOUDINARY_URL in server/.env. For new uploads the Cloudinary key needs permission to create authenticated audio assets (resource type video). Users, room settings, queues, playback state, track metadata, messages and listening history are stored in MongoDB. MongoDB stores each uploaded track’s Cloudinary public ID, file format and byte size. The API checks a stream ticket and proxies the requested bytes from Cloudinary.
+
+From the repo root, install dependencies in client and server, run `npm run build --prefix client`, then `npm start --prefix server`. Open http://localhost:5000 and create an account. To initialize just the original sample music, run `npm run seed --prefix server -- --catalogue-only`. Seed audio is generated locally. Adding `--cloud-media` explicitly uploads those seed recordings to Cloudinary. Live socket connections and timing handles are process-local.
+
 ## Run the complete local demo
 
 From the repository root with Node.js 22+ and npm installed:

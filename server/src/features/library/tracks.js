@@ -148,6 +148,7 @@ function buildMongooseStore(db) {
         active: { type: Boolean, default: true },
         storageProvider: { type: String, default: "generated" },
         storageKey: { type: String, default: "" },
+        storageFormat: String,
         mimeType: { type: String, default: "audio/wav" },
         sizeBytes: { type: Number, default: 0 },
         createdBy: { type: String, default: "seed" },

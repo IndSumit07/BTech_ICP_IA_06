@@ -138,6 +138,10 @@ export function escapeHtml(value) {
 
 export function createSecurityMiddleware(config, options = {}) {
   const allowedOrigins = new Set(config.clientUrls);
+  if (config.nodeEnv !== 'production') {
+    allowedOrigins.add(`http://localhost:${config.port}`);
+    allowedOrigins.add(`http://127.0.0.1:${config.port}`);
+  }
 
   const corsOptions = {
     origin(origin, callback) {

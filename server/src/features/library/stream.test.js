@@ -163,3 +163,20 @@ test("streamTrack serves 206 Partial Content on Range seek and blocks past 10s p
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("authenticated cloud track serves only the requested bytes on an upstream cache miss", async t => {
+  const store=createTrackStore(null);
+  await store.createTrack({id:"cloud-test",active:true,licence:"Original",durationMs:20000,
+    sizeBytes:64000,storageKey:"pulsesync/tracks/cloud-test",storageProvider:"cloudinary",storageFormat:"wav"});
+  const ticket=signStreamTicket({trackId:"cloud-test",userId:"u1",preview:true},"test");
+  t.mock.method(globalThis,"fetch",async (url,{headers})=>{
+    assert.match(url,/\/video\/authenticated\/s--/);
+    assert.equal(headers.Range,"bytes=20-30");
+    return new Response(Uint8Array.from({length:64},(_,i)=>i));
+  });
+  const handlers=createStreamHandlers(store,{config:{cloudinaryUrl:"cloudinary://test:secret@music"}},{secret:"test"});
+  const res=createMockRes();
+  await handlers.streamTrack({params:{id:"cloud-test"},query:{ticket},headers:{range:"bytes=20-30"}},res,e=>{throw e;});
+  assert.equal(res.statusCode,206);
+  assert.deepEqual([...res.getBodyBuffer()],Array.from({length:11},(_,i)=>20+i));
+});

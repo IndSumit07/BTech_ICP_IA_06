@@ -17,7 +17,7 @@ async function buildUploadMiddleware() {
 export function createFeature(ctx = {}, options = {}) {
   const trackStore = createTrackStore(ctx.db, options);
   const stream = createStreamHandlers(trackStore, ctx, {secret:ctx.config?.jwtSecret,ttlSec:ctx.config?.streamUrlTtlSec,...options});
-  const uploads = createUploadHandlers(trackStore, ctx, options);
+  const uploads = createUploadHandlers(trackStore, ctx, {cloudinaryUrl:ctx.config?.cloudinaryUrl,...options});
 
   const ports = {
     getPlayable: trackStore.getPlayable,

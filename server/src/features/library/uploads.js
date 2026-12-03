@@ -109,49 +109,101 @@ export function validateUploadMetadata(body, file) {
   return { title, artist, genre, licence, attribution, moods, mime };
 }
 
-export async function storeAudioAsset(id, file, mime, trackStore, options = {}) {
+export async function uploadCloudAudio(
+  id,
+  file,
+  mime,
+  { cloudName, apiKey, apiSecret },
+) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const publicId = `pulsesync/tracks/${id}`;
+  const sigBase = `public_id=${publicId}&timestamp=${timestamp}&type=authenticated${apiSecret}`;
+  const signature = createHash("sha1").update(sigBase).digest("hex");
+
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([file.buffer], { type: mime }),
+    file.originalname || `${id}.audio`,
+  );
+  form.append("api_key", apiKey);
+  form.append("timestamp", String(timestamp));
+  form.append("public_id", publicId);
+  form.append("signature", signature);
+  form.append("type", "authenticated");
+
+  const resp = await fetch(
+    `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`,
+    {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(180000),
+    },
+  );
+  if (resp.status === 403)
+    throw libraryError(
+      503,
+      "CLOUDINARY_PERMISSION",
+      "Cloudinary denied this upload. Check the API key's asset create permission.",
+    );
+  if (!resp.ok) {
+    throw libraryError(502, "UPLOAD_FAILED", "Cloudinary upload failed");
+  }
+  const asset = await resp.json();
+  return {
+    storageProvider: "cloudinary",
+    storageKey: asset.public_id,
+    format: asset.format,
+    sizeBytes: asset.bytes,
+  };
+}
+
+export async function storeAudioAsset(
+  id,
+  file,
+  mime,
+  trackStore,
+  options = {},
+) {
   const cloudinaryUrl = options.cloudinaryUrl ?? process.env.CLOUDINARY_URL;
   const s3Bucket = options.s3Bucket ?? process.env.S3_BUCKET;
 
   if (cloudinaryUrl) {
-    const match = /^cloudinary:\/\/([^:]+):([^@]+)@([^/]+)$/i.exec(cloudinaryUrl.trim());
+    const match = /^cloudinary:\/\/([^:]+):([^@]+)@([^/]+)$/i.exec(
+      cloudinaryUrl.trim(),
+    );
     if (!match) {
-      throw libraryError(500, "STORAGE_CONFIG_ERROR", "Invalid CLOUDINARY_URL format");
+      throw libraryError(
+        500,
+        "STORAGE_CONFIG_ERROR",
+        "Invalid CLOUDINARY_URL format",
+      );
     }
-    const [, apiKey, apiSecret, cloudName] = match;
+    const apiKey = decodeURIComponent(match[1]);
+    const apiSecret = decodeURIComponent(match[2]);
+    const cloudName = match[3];
     if (options.cloudinaryUploader) {
-      return options.cloudinaryUploader({ id, file, mime, cloudName, apiKey, apiSecret });
+      return options.cloudinaryUploader({
+        id,
+        file,
+        mime,
+        cloudName,
+        apiKey,
+        apiSecret,
+      });
     }
-    const timestamp = Math.floor(Date.now() / 1000);
-    const publicId = `pulsesync/tracks/${id}`;
-    const sigBase = `public_id=${publicId}&timestamp=${timestamp}&type=authenticated${apiSecret}`;
-    const signature = createHash("sha1").update(sigBase).digest("hex");
-
-    const form = new FormData();
-    form.append("file", new Blob([file.buffer], { type: mime }), file.originalname || `${id}.audio`);
-    form.append("api_key", apiKey);
-    form.append("timestamp", String(timestamp));
-    form.append("public_id", publicId);
-    form.append("signature", signature);
-    form.append("type","authenticated");
-
-    const resp = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, {
-      method: "POST",
-      body: form,
-    });
-    if (!resp.ok) {
-      throw libraryError(502, "UPLOAD_FAILED", "Cloudinary upload failed");
-    }
-    // Keep a serving copy for range requests and bounded previews.
-    // The private cloud original remains accessible to the storage account.
-
+    return uploadCloudAudio(id, file, mime, { cloudName, apiKey, apiSecret });
   }
 
   if (s3Bucket && options.s3Uploader) {
     return options.s3Uploader({ id, file, mime, bucket: s3Bucket });
   }
 
-  if (!cloudinaryUrl && process.env.NODE_ENV === "production" && !options.allowLocalUpload) {
+  if (
+    !cloudinaryUrl &&
+    process.env.NODE_ENV === "production" &&
+    !options.allowLocalUpload
+  ) {
     throw libraryError(
       503,
       "UPLOAD_NOT_CONFIGURED",
@@ -160,7 +212,11 @@ export async function storeAudioAsset(id, file, mime, trackStore, options = {}) 
   }
 
   await mkdir(trackStore.assetDir, { recursive: true });
-  const ext = mime.includes("wav") ? "wav" : mime.includes("ogg") ? "ogg" : "mp3";
+  const ext = mime.includes("wav")
+    ? "wav"
+    : mime.includes("ogg")
+      ? "ogg"
+      : "mp3";
   const key = `${id}.${ext}`;
   await writeFile(join(trackStore.assetDir, key), file.buffer);
   return {
@@ -206,9 +262,9 @@ export function createUploadHandlers(trackStore, ctx, options = {}) {
         active: true,
         storageProvider: stored.storageProvider,
         storageKey: stored.storageKey,
-        remoteSignedUrl: stored.remoteSignedUrl,
+        storageFormat: stored.format,
         mimeType: meta.mime,
-        sizeBytes: req.file.buffer.length,
+        sizeBytes: stored.sizeBytes ?? req.file.buffer.length,
         createdBy: String(req.user.id),
         createdAt: Date.now(),
       });

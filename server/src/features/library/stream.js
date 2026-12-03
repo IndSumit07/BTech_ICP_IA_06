@@ -1,3 +1,6 @@
+import {v2 as cloudinary} from "cloudinary";
+import {Readable} from "node:stream";
+import {pipeline} from "node:stream/promises";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -171,7 +174,7 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
       const raw = await trackStore.findRawById(trackId);
       if (!raw) throw libraryError(404, "TRACK_NOT_FOUND", "Track not found");
 
-      if (raw.storageProvider === "cloudinary" || raw.storageProvider === "s3") {
+      if (raw.storageProvider === "s3") {
         if (options.resolveRemoteUrl) {
           const signedUrl = await options.resolveRemoteUrl(raw, authContext);
           return res.redirect(302, signedUrl);
@@ -183,14 +186,15 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
       }
 
       const filePath = join(trackStore.assetDir, raw.storageKey || `${trackId}.wav`);
-      if (!existsSync(filePath)) {
+      const remote = raw.storageProvider === "cloudinary";
+      if (!remote && !existsSync(filePath)) {
         throw libraryError(404, "MEDIA_MISSING", "Audio asset file not found");
       }
 
-      const stat = statSync(filePath);
+      const size = remote ? raw.sizeBytes : statSync(filePath).size;
       const effectiveTotal = authContext.preview
-        ? computePreviewByteLimit(stat.size, raw.durationMs, 10000)
-        : stat.size;
+        ? computePreviewByteLimit(size, raw.durationMs, 10000)
+        : size;
 
       const rangeHeader = req.headers?.range;
       const parsed = parseByteRange(rangeHeader, effectiveTotal);
@@ -207,6 +211,53 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
       };
       const chunkLength = end - start + 1;
 
+      let source;
+      if (remote) {
+        const config = new URL(
+          ctx.config?.cloudinaryUrl || process.env.CLOUDINARY_URL,
+        );
+        const url = cloudinary.url(raw.storageKey, {
+          cloud_name: config.hostname,
+          api_secret: decodeURIComponent(config.password),
+          resource_type: "video",
+          type: "authenticated",
+          secure: true,
+          sign_url: true,
+          format: raw.storageFormat,
+        });
+        const controller = new AbortController();
+        res.once("close", () => controller.abort());
+        const response = await fetch(url, {
+          headers: { Range: `bytes=${start}-${end}` },
+          signal: controller.signal,
+        });
+        if (!response.ok)
+          throw libraryError(
+            502,
+            "MEDIA_UNAVAILABLE",
+            "Cloud media could not be loaded",
+          );
+        // Some CDN nodes return the full asset on a cache miss. Enforce the
+        // requested interval on the server before sending anything to the player.
+        source = Readable.from(
+          (async function* () {
+            let skip = response.status === 206 ? 0 : start,
+              left = chunkLength;
+            for await (const bytes of response.body) {
+              const offset = Math.min(skip, bytes.length);
+              skip -= offset;
+              const chunk = bytes.subarray(offset, offset + left);
+              if (chunk.length) {
+                yield chunk;
+                left -= chunk.length;
+              }
+              if (!left) break;
+            }
+          })(),
+        );
+      } else {
+        source = createReadStream(filePath, { start, end });
+      }
       res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("Content-Type", raw.mimeType || "audio/wav");
       res.setHeader("Content-Length", String(chunkLength));
@@ -222,9 +273,7 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
         res.status(200);
       }
 
-      const stream = createReadStream(filePath, { start, end });
-      stream.on("error", next);
-      stream.pipe(res);
+      await pipeline(source,res);
     } catch (err) {
       next(err);
     }
