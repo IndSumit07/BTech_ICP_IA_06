@@ -148,6 +148,8 @@ describe("App shell and room provider", () => {
         />
       </MemoryRouter>,
     );
+    expect(screen.getByRole("heading", { name: "Admin Console" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Rooms & Users" }));
     expect(screen.getByText("M1 Moderation Panel")).toBeInTheDocument();
   });
 
