@@ -58,6 +58,18 @@ export const muteMemberSchema = z.object({
   muted: z.boolean(),
 });
 
+export const adminBanUserSchema = z.object({
+  isBanned: z.boolean(),
+  banReason: z.string().trim().max(240).optional().default(''),
+});
+
+export function requireAdmin(req, _res, next) {
+  if (req.user?.role !== 'ADMIN') {
+    return next(httpError(403, 'FORBIDDEN', 'Platform admin permissions required'));
+  }
+  return next();
+}
+
 export function buildRoomSnapshot(room, { ports, activeIds = [], serverNow = Date.now(), clientUrl = '' } = {}) {
   const queue = ports?.community?.queueView
     ? ports.community.queueView(room)
@@ -492,6 +504,113 @@ export function createRoomService({
     });
   }
 
+  async function adminListRooms({ page = 1, limit = 20, search = '' } = {}) {
+    const filter = {};
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: { $regex: escaped, $options: 'i' } },
+        { code: { $regex: escaped, $options: 'i' } },
+      ];
+    }
+    const all = await Room.find(filter).sort({ createdAtMs: -1 }).lean();
+    const total = all.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const items = all.slice((safePage - 1) * limit, safePage * limit).map((r) => ({
+      code: r.code,
+      name: r.name,
+      isPublic: Boolean(r.isPublic),
+      status: r.status || 'ACTIVE',
+      hostId: String(r.hostId),
+      activeCount: roomStore.activeIds(r.code).length,
+      memberCount: Array.isArray(r.members) ? r.members.length : 0,
+      createdAtMs: r.createdAtMs || 0,
+    }));
+    return { items, page: safePage, limit, total, totalPages };
+  }
+
+  async function adminCloseRoom(code) {
+    const normalized = normalizeRoomCode(code);
+    return roomStore.mutate(normalized, async (draft) => {
+      draft.status = 'CLOSED';
+      const io = typeof ioRef === 'function' ? ioRef() : ioRef;
+      const effects = [];
+      if (io && typeof io.in === 'function') {
+        effects.push(async () => {
+          const sockets = await io.in(normalized).fetchSockets();
+          for (const s of sockets) {
+            s.emit('room:closed', { code: normalized, reason: 'Closed by administrator' });
+            s.leave(normalized);
+            roomStore.trackSocketLeave(normalized, s.id);
+            s.data.roomCode = null;
+            s.data.role = null;
+          }
+        });
+      }
+      return { value: { code: normalized, status: 'CLOSED' }, effects };
+    });
+  }
+
+  async function adminListUsers({ page = 1, limit = 20, search = '' } = {}) {
+    const filter = {};
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: { $regex: escaped, $options: 'i' } },
+        { email: { $regex: escaped, $options: 'i' } },
+      ];
+    }
+    const all = await User.find(filter).sort({ createdAt: -1 }).lean();
+    const total = all.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const safePage = Math.min(page, totalPages);
+    const items = all.slice((safePage - 1) * limit, safePage * limit).map((u) => ({
+      id: String(u._id),
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      isBanned: Boolean(u.isBanned),
+      banReason: u.banReason || '',
+    }));
+    return { items, page: safePage, limit, total, totalPages };
+  }
+
+  async function adminSetUserBan(targetUserId, actorUserId, { isBanned, banReason }) {
+    if (String(targetUserId) === String(actorUserId)) {
+      throw httpError(400, 'VALIDATION_ERROR', 'Cannot ban your own admin account');
+    }
+    const user = await User.findById(targetUserId);
+    if (!user) {
+      throw httpError(404, 'NOT_FOUND', 'User not found');
+    }
+    user.isBanned = Boolean(isBanned);
+    user.banReason = isBanned ? banReason || '' : '';
+    await user.save();
+
+    if (user.isBanned) {
+      const io = typeof ioRef === 'function' ? ioRef() : ioRef;
+      if (io && typeof io.fetchSockets === 'function') {
+        const sockets = await io.fetchSockets();
+        for (const s of sockets) {
+          if (String(s.data?.userId) === String(targetUserId)) {
+            s.emit('auth:revoked', { code: 'FORBIDDEN', message: 'Account is suspended' });
+            s.disconnect(true);
+          }
+        }
+      }
+    }
+
+    return {
+      id: String(user._id),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isBanned: Boolean(user.isBanned),
+      banReason: user.banReason || '',
+    };
+  }
+
   return {
     createRoom,
     listPublicRooms,
@@ -503,6 +622,10 @@ export function createRoomService({
     muteMember,
     removeMember,
     transferHost,
+    adminListRooms,
+    adminCloseRoom,
+    adminListUsers,
+    adminSetUserBan,
   };
 }
 
@@ -627,6 +750,53 @@ export function registerRoomRoutes({ router, roomService, requireAuth }) {
         targetUserId
       );
       return ok(res, snapshot, 'Host transferred');
+    })
+  );
+
+  router.get(
+    '/admin/rooms',
+    requireAuth,
+    requireAdmin,
+    validateQuery(listPublicRoomsQuerySchema),
+    asyncHandler(async (req, res) => {
+      const result = await roomService.adminListRooms(req.validatedQuery);
+      return ok(res, result);
+    })
+  );
+
+  router.post(
+    '/admin/rooms/:code/close',
+    requireAuth,
+    requireAdmin,
+    asyncHandler(async (req, res) => {
+      const result = await roomService.adminCloseRoom(req.params.code);
+      return ok(res, result, 'Room closed');
+    })
+  );
+
+  router.get(
+    '/admin/users',
+    requireAuth,
+    requireAdmin,
+    validateQuery(listPublicRoomsQuerySchema),
+    asyncHandler(async (req, res) => {
+      const result = await roomService.adminListUsers(req.validatedQuery);
+      return ok(res, result);
+    })
+  );
+
+  router.patch(
+    '/admin/users/:userId/ban',
+    requireAuth,
+    requireAdmin,
+    validateBody(adminBanUserSchema),
+    asyncHandler(async (req, res) => {
+      const result = await roomService.adminSetUserBan(
+        req.params.userId,
+        req.user.userId,
+        req.body
+      );
+      return ok(res, result, req.body.isBanned ? 'User suspended' : 'User reinstated');
     })
   );
 }

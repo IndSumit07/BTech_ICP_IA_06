@@ -294,3 +294,54 @@ test('role enforcement, DJ grant/revoke, ban rejection, host transfer, and host 
   assert.equal(nextSnap.hostId, dj.user.id);
   assert.equal(nextSnap.members.find((m) => m.userId === dj.user.id).role, 'HOST');
 });
+
+test('admin moderation endpoints enforce ADMIN role and support room close + user ban', async (t) => {
+  const { baseUrl, composed, registerUser } = await setupRoomServer(t);
+  const regular = await registerUser('Regular', 'regular-mod@example.com');
+  const roomsFeature = composed.features.find((f) => f.name === 'rooms')?.feature;
+  await roomsFeature.seed();
+
+  const adminLogin = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@jamsync.local', password: 'AdminUser!2026' }),
+  });
+  const { data: admin } = await adminLogin.json();
+
+  // Non-admin is denied 403
+  const nonAdminRes = await fetch(`${baseUrl}/admin/rooms`, {
+    headers: { Authorization: `Bearer ${regular.token}` },
+  });
+  assert.equal(nonAdminRes.status, 403);
+
+  // Admin can list rooms, close seeded LOUNGE, and suspend regular user
+  const listRes = await fetch(`${baseUrl}/admin/rooms`, {
+    headers: { Authorization: `Bearer ${admin.token}` },
+  });
+  assert.equal(listRes.status, 200);
+  assert.ok((await listRes.json()).data.items.some((r) => r.code === 'LOUNGE'));
+
+  const closeRes = await fetch(`${baseUrl}/admin/rooms/LOUNGE/close`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${admin.token}` },
+  });
+  assert.equal(closeRes.status, 200);
+  assert.equal((await closeRes.json()).data.status, 'CLOSED');
+
+  const banRes = await fetch(`${baseUrl}/admin/users/${regular.user.id}/ban`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${admin.token}`,
+    },
+    body: JSON.stringify({ isBanned: true, banReason: 'Abuse' }),
+  });
+  assert.equal(banRes.status, 200);
+  assert.equal((await banRes.json()).data.isBanned, true);
+
+  // Suspended user is rejected on protected routes
+  const blockedMe = await fetch(`${baseUrl}/auth/me`, {
+    headers: { Authorization: `Bearer ${regular.token}` },
+  });
+  assert.equal(blockedMe.status, 403);
+});
