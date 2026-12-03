@@ -9,6 +9,7 @@ import {
   requireHost,
   requireMember,
 } from './membership.js';
+import { createRoomService, registerRoomRoutes } from './rooms.js';
 
 export { roomFields };
 
@@ -88,6 +89,14 @@ export function createFeature(ctx) {
     authenticateToken: authGuards.authenticateToken,
   };
 
+  const roomService = createRoomService({
+    Room: ctx.models.Room,
+    User,
+    roomStore: ctx.roomStore,
+    ports: ctx.ports,
+    config: ctx.config,
+  });
+
   function register({ router, io }) {
     boundIo = io;
     registerAuthRoutes({
@@ -95,6 +104,11 @@ export function createFeature(ctx) {
       authService,
       requireAuth: authGuards.requireAuth,
       authLimiter: ctx.security?.authLimiter,
+    });
+    registerRoomRoutes({
+      router,
+      roomService,
+      requireAuth: authGuards.requireAuth,
     });
     registerSocketSessionHandlers({ io, roomStore: ctx.roomStore });
   }
