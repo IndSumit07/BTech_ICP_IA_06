@@ -10,7 +10,8 @@
     "seed": "node scripts/seed.js",
     "test": "node --test",
     "lint": "eslint .",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "test:browser": "node scripts/verify-browser.cjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -32,6 +33,7 @@
     "eslint": "^9.18.0",
     "globals": "^15.14.0",
     "mongodb-memory-server": "^10.1.4",
+    "playwright-core": "^1.65.2",
     "socket.io-client": "^4.8.1"
   }
 }

@@ -142,7 +142,10 @@ export function Player({ session, socket, room, media }) {
     const targetSec = targetMs / 1000;
     setDisplayPosMs(targetMs);
 
-    if (Math.abs((audio.currentTime || 0) * 1000 - targetMs) > 500) {
+    // When starting or paused, align before sound begins. During continuous
+    // playback leave smaller errors to the playback-rate correction loop.
+    const threshold=audio.paused ? 20 : 500;
+    if (audio.readyState>=1 && Math.abs((audio.currentTime || 0) * 1000 - targetMs) > threshold) {
       try {
         audio.currentTime = targetSec;
       } catch {
@@ -151,6 +154,7 @@ export function Player({ session, socket, room, media }) {
     }
 
     if (playback.isPlaying) {
+      if (!audio.paused || audio.readyState<2) return;
       playRequestedAtRef.current = performance.now();
       audio.play().then(
         () => {
@@ -174,6 +178,28 @@ export function Player({ session, socket, room, media }) {
     synchronize.current();
   }, [playback?.version, playback?.isPlaying, playback?.positionMs, audioUrl]);
 
+  // play() may resolve before the media clock actually starts advancing.
+  // Measure the initial lag once per transport change, after the buffer starts.
+  useEffect(()=>{
+    if (!audioUrl || !playback?.isPlaying) return;
+    const audio=audioRef.current;
+    let firstPosition=null;
+    const measurement=setInterval(()=>{
+      if(audio.paused || audio.seeking || audio.readyState<3) return;
+      const actual=audio.currentTime*1000;
+      if(firstPosition===null){firstPosition=actual;return;}
+      if(actual<=firstPosition+30)return;
+      clearInterval(measurement);
+      const expected=expectedPositionMs(playback,clockRef.current?.getServerNow() ?? Date.now());
+      const lag=expected-actual;
+      if(Math.abs(lag)>60){
+        audio.currentTime=expected/1000;
+        setStartLatencyMs(Math.max(0,Math.round(lag)));
+      }
+    },250);
+    return ()=>clearInterval(measurement);
+  },[audioUrl,playback?.version,playback?.isPlaying]);
+
   // 1-second drift loop + 15-second preload (Q-3 P1)
   useEffect(() => {
     if (!trackId) return undefined;
@@ -188,7 +214,7 @@ export function Player({ session, socket, room, media }) {
       driftRef.current=d;
       setDriftMs(d);
 
-      const decision = decideCorrection(d, { isPlaying: playback.isPlaying, isBuffering });
+      const decision = decideCorrection(d, { isPlaying: playback.isPlaying, isBuffering: audio.readyState < 3 });
       if (decision.seek) {
         try {
           audio.currentTime = expected / 1000;
@@ -263,7 +289,12 @@ export function Player({ session, socket, room, media }) {
         onCanPlay={syncAudioToServer}
         onWaiting={() => setIsBuffering(true)}
         onStalled={() => setIsBuffering(true)}
-        onPlaying={() => setIsBuffering(false)}
+        onPlaying={() => {
+          setIsBuffering(false);
+          const audio=audioRef.current;
+          const target=expectedPositionMs(playback,clockRef.current?.getServerNow() ?? Date.now());
+          if(audio && playback?.isPlaying && Math.abs(audio.currentTime*1000-target)>60) audio.currentTime=target/1000;
+        }}
       />
       <audio ref={preloadAudioRef} preload="auto" hidden />
 
