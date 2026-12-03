@@ -1,0 +1,223 @@
+.rooms-surface {
+  --rooms-bg: var(--surface, #12151f);
+  --rooms-card: var(--surface-elevated, #191e2c);
+  --rooms-border: var(--border, #2a3145);
+  --rooms-text: var(--text-primary, #f3f5fa);
+  --rooms-muted: var(--text-secondary, #9ea8c2);
+  --rooms-accent: var(--accent, #1ed760);
+  --rooms-accent-ink: var(--accent-ink, #07130b);
+  --rooms-danger: var(--danger, #f87171);
+  --rooms-focus: var(--focus-ring, #7dd3fc);
+  color: var(--rooms-text);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rooms-surface *,
+.rooms-surface *::before,
+.rooms-surface *::after {
+  box-sizing: border-box;
+}
+
+.rooms-auth-wrap {
+  max-width: 440px;
+  margin: 1.5rem auto;
+  padding: 1.5rem;
+  background: var(--rooms-card);
+  border: 1px solid var(--rooms-border);
+  border-radius: 16px;
+}
+
+.rooms-home-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1rem;
+  display: grid;
+  gap: 1.25rem;
+}
+
+.rooms-card {
+  background: var(--rooms-card);
+  border: 1px solid var(--rooms-border);
+  border-radius: 14px;
+  padding: 1.125rem;
+}
+
+.rooms-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rooms-title {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.rooms-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--rooms-muted);
+  font-size: 0.92rem;
+}
+
+.rooms-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 1rem 0 1.25rem;
+  background: var(--rooms-bg);
+  padding: 0.25rem;
+  border-radius: 10px;
+}
+
+.rooms-tab {
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--rooms-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rooms-tab[aria-selected='true'] {
+  background: var(--rooms-card);
+  color: var(--rooms-text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.rooms-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.rooms-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rooms-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--rooms-text);
+}
+
+.rooms-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--rooms-border);
+  background: var(--rooms-bg);
+  color: var(--rooms-text);
+  font-size: 1rem;
+}
+
+.rooms-input[aria-invalid='true'] {
+  border-color: var(--rooms-danger);
+}
+
+.rooms-input:focus-visible,
+.rooms-btn:focus-visible,
+.rooms-tab:focus-visible {
+  outline: 2px solid var(--rooms-focus);
+  outline-offset: 2px;
+}
+
+.rooms-field-error {
+  margin: 0;
+  color: var(--rooms-danger);
+  font-size: 0.82rem;
+}
+
+.rooms-alert {
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  border: 1px solid var(--rooms-danger);
+  background: rgb(248 113 113 / 0.12);
+  color: #fecaca;
+}
+
+.rooms-status {
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  border: 1px solid var(--rooms-accent);
+  background: rgb(30 215 96 / 0.12);
+  color: #bbf7d0;
+}
+
+.rooms-btn {
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--rooms-border);
+  background: var(--rooms-bg);
+  color: var(--rooms-text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.rooms-btn-primary {
+  background: var(--rooms-accent);
+  color: var(--rooms-accent-ink);
+  border-color: transparent;
+}
+
+.rooms-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.rooms-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.rooms-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--rooms-border);
+  background: var(--rooms-bg);
+}
+
+.rooms-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgb(125 211 252 / 0.14);
+  color: #bae6fd;
+}
+
+@media (max-width: 420px) {
+  .rooms-auth-wrap,
+  .rooms-card {
+    padding: 0.95rem;
+  }
+
+  .rooms-home-wrap {
+    padding: 0.75rem;
+  }
+}
