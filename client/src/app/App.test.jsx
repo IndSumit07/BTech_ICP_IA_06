@@ -46,6 +46,19 @@ function createFakeSocket() {
 }
 
 describe("App shell and room provider", () => {
+  it("shows an API error when a frontend fallback returns HTML to the stats request", async () => {
+    render(
+      <MemoryRouter initialEntries={["/me"]}>
+        <App
+          initialSession={{ token: "test", user: { id: "u1", name: "Listener", role: "USER" } }}
+          socketFactory={createFakeSocket}
+          fetchImpl={async () => new Response("<!doctype html>")}
+        />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("The API returned an unexpected response");
+  });
+
   it("folds room:snapshot, playback:state, queue:updated, and room:members ignoring stale versions", () => {
     const snap = foldRoomEvent(null, "room:snapshot", {
       code: "ROOM1",

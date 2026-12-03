@@ -5,6 +5,7 @@ export function Profile({ api, session, media }) {
     () => api("/users/me/stats"),
     [api, session?.user?.id],
   );
+  const topTracks = data?.topTracks ?? [];
   return (
     <section className="jam-community">
       <h2>Listening stats</h2>
@@ -19,11 +20,11 @@ export function Profile({ api, session, media }) {
             listened
           </p>
           <h3>Top tracks</h3>
-          {!data.topTracks.length && (
+          {!topTracks.length && (
             <p>Your listening history starts with your first track.</p>
           )}
           <ol>
-            {data.topTracks.map((t) => (
+            {topTracks.map((t) => (
               <li key={t.trackId}>
                 <Track id={t.trackId} media={media} /> ·{" "}
                 {Math.round(t.ms / 1000)} s
@@ -45,6 +46,7 @@ function History({ api, room, media }) {
       api("/rooms/" + encodeURIComponent(room.code) + "/history?page=" + page),
     [api, room.code, room.currentItem?.id, page],
   );
+  const items = data?.items ?? [];
   return (
     <section className="jam-community">
       <h2>Room history</h2>
@@ -54,9 +56,9 @@ function History({ api, room, media }) {
         <p role="alert">{error}</p>
       ) : (
         <>
-          {!data.items.length && <p>No tracks played yet.</p>}
+          {!items.length && <p>No tracks played yet.</p>}
           <ol>
-            {data.items.map((row) => (
+            {items.map((row) => (
               <li key={row.itemId}>
                 <Track id={row.trackId} media={media} /> · added by{" "}
                 {nameOf(room, row.addedBy)}

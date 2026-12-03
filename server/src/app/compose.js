@@ -90,6 +90,7 @@ export async function composeApp({ config, io, mongooseInstance = mongoose, secu
   ctx.security = security;
 
   const app = express();
+  if (config.behindRenderProxy) app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(security.helmetMiddleware);
   app.use(security.corsMiddleware);

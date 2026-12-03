@@ -65,6 +65,7 @@ async function createTestServer(options = {}) {
     JWT_SECRET: 'test-secret-key-at-least-32-chars-long',
     JWT_EXPIRES_IN: options.jwtExpiresIn || '1h',
     STREAM_URL_TTL_SEC: '3600',
+    ...options.env,
   });
 
   const User = createInMemoryUserModel();
@@ -155,6 +156,29 @@ test('loadConfig requires MONGO_URI and JWT_SECRET and checks upload config lazi
   assert.equal(cfg.port, 5000);
   assert.deepEqual(cfg.clientUrls, ['http://localhost:5173']);
   assert.throws(() => requireUploadConfig(cfg), { status: 500, code: 'UPLOAD_NOT_CONFIGURED' });
+});
+
+test('Render allows the Vercel login preflight and Socket.IO polling origin', async (t) => {
+  const origin = 'https://pulse-sync-mu.vercel.app';
+  const srv = await createTestServer({ env: {
+    NODE_ENV: 'production',
+    RENDER_EXTERNAL_HOSTNAME: 'pulse-sync-k4q9.onrender.com',
+  } });
+  t.after(srv.close);
+  assert.equal(srv.config.clientUrls[0], origin);
+  const preflight = (origin) => fetch(srv.baseUrl + '/api/v1/auth/login', {
+    method: 'OPTIONS',
+    headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' },
+  });
+  const allowed = await preflight(origin);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), origin);
+  const denied = await preflight('https://unlisted.vercel.app');
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  const socket = await fetch(srv.baseUrl + '/socket.io/?EIO=4&transport=polling', { headers: { Origin: origin } });
+  assert.equal(socket.status, 200);
+  assert.equal(socket.headers.get('access-control-allow-origin'), origin);
 });
 
 test('register, login, protected REST, socket session, and logout revocation work end-to-end', async () => {

@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { libraryError } from "./tracks.js";
+import { renderCoverSvg } from "../../../../docs/library/catalogue.mjs";
 
 export function signStreamTicket(payload, secret, ttlSec = 3600, nowMs = Date.now()) {
   const ttl = Math.max(1, Number(ttlSec) || 3600);
@@ -259,6 +260,7 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
         source = createReadStream(filePath, { start, end });
       }
       res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       res.setHeader("Content-Type", raw.mimeType || "audio/wav");
       res.setHeader("Content-Length", String(chunkLength));
       res.setHeader("Cache-Control", "private, no-store");
@@ -287,12 +289,14 @@ export function createStreamHandlers(trackStore, ctx, options = {}) {
         throw libraryError(404, "COVER_NOT_FOUND", "Track cover not found");
       }
       const coverPath = join(trackStore.assetDir, `${trackId}.svg`);
-      if (!existsSync(coverPath)) {
-        throw libraryError(404, "COVER_NOT_FOUND", "Cover artwork missing");
-      }
       res.status(200);
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
       res.setHeader("Content-Type", "image/svg+xml");
       res.setHeader("Cache-Control", "public, max-age=3600");
+      if (!existsSync(coverPath)) {
+        const hue = Array.from(trackId).reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 0);
+        return res.send(renderCoverSvg({ id: "cover", hue }));
+      }
       createReadStream(coverPath).pipe(res);
     } catch (err) {
       next(err);

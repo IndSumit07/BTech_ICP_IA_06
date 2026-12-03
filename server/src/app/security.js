@@ -48,15 +48,18 @@ export function loadConfig(env = process.env) {
   const rawTtl = Number.parseInt(env.STREAM_URL_TTL_SEC || '3600', 10);
   const streamUrlTtlSec = Number.isInteger(rawTtl) && rawTtl > 0 ? rawTtl : 3600;
 
-  const clientUrls = (env.CLIENT_URL || 'http://localhost:5173')
+  const isPulseSyncRender = env.RENDER_EXTERNAL_HOSTNAME === 'pulse-sync-k4q9.onrender.com';
+  const clientUrls = (env.CLIENT_URL || '')
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
+  if (isPulseSyncRender) clientUrls.unshift('https://pulse-sync-mu.vercel.app');
 
   return {
     nodeEnv: env.NODE_ENV || 'development',
     port,
-    clientUrls: clientUrls.length ? clientUrls : ['http://localhost:5173'],
+    clientUrls: clientUrls.length ? [...new Set(clientUrls)] : ['http://localhost:5173'],
+    behindRenderProxy: env.RENDER === 'true',
     mongoUri,
     jwtSecret,
     jwtExpiresIn: (env.JWT_EXPIRES_IN || '7d').trim(),

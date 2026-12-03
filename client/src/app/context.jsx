@@ -81,18 +81,7 @@ export function AppProvider({
         body: payloadBody,
       });
 
-      const contentType = response.headers?.get?.("content-type") || "";
-      const parsed = contentType.includes("application/json")
-        ? await response.json()
-        : await response
-            .text()
-            .then((text) => {
-              try {
-                return JSON.parse(text);
-              } catch {
-                return { success: response.ok, data: text };
-              }
-            });
+      const parsed = await response.json().catch(() => null);
 
       if (!response.ok || parsed?.success === false) {
         // An expired or previous demo token cannot authenticate this session.
@@ -108,7 +97,10 @@ export function AppProvider({
         throw err;
       }
 
-      return parsed?.data !== undefined ? parsed.data : parsed;
+      if (parsed?.success !== true || !Object.hasOwn(parsed, "data")) {
+        throw new Error("The API returned an unexpected response. Please try again.");
+      }
+      return parsed.data;
     },
     [session?.token, fetchImpl, onSessionChange],
   );
@@ -231,7 +223,9 @@ export function AppProvider({
         const code = activeCodeRef.current;
         const key = `${session?.token || "anon"}:${code || ""}:${id}`;
         if (!trackCacheRef.current.has(key)) {
-          const req = api(`/tracks/${encodeURIComponent(id)}${code ? "?code="+encodeURIComponent(code) : ""}`).catch((err) => {
+          const req = api(`/tracks/${encodeURIComponent(id)}${code ? "?code="+encodeURIComponent(code) : ""}`)
+          .then((track) => ({ ...track, coverUrl: resolveMediaUrl(track.coverUrl) }))
+          .catch((err) => {
             trackCacheRef.current.delete(key);
             throw err;
           });

@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/room/:code", "destination": "/index.html" },
+    { "source": "/library", "destination": "/index.html" },
+    { "source": "/me", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" }
+  ]
+}

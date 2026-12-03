@@ -2,6 +2,17 @@
 
 A full-stack MERN + Socket.IO synchronized listening room platform where listeners join rooms, vote on a shared queue, chat with live reactions, and stay in tight audio sync across laptop and mobile devices.
 
+## Production deployment
+
+Open [PulseSync on Vercel](https://pulse-sync-mu.vercel.app). Authentication, rooms, Socket.IO and signed media use [the Render API](https://pulse-sync-k4q9.onrender.com/api/v1/health).
+
+| Service | Project root | Build | Start or output |
+|---|---|---|---|
+| Vercel | `client` | `npm run build` | `dist` |
+| Render | `server` | `npm ci` | `npm start` |
+
+Deploy both from `main`. On Render, set `CLIENT_URL=https://pulse-sync-mu.vercel.app` along with `MONGO_URI`, `JWT_SECRET` and `CLOUDINARY_URL`. Render supplies the port. The Vercel production domain defaults to the Render backend. If explicit Vercel overrides exist, use `VITE_API_BASE_URL=https://pulse-sync-k4q9.onrender.com/api/v1` and `VITE_SOCKET_URL=https://pulse-sync-k4q9.onrender.com` and rebuild the frontend.
+
 ## Run with MongoDB and Cloudinary
 
 Set MONGO_URI, JWT_SECRET and CLOUDINARY_URL in server/.env. For new uploads the Cloudinary key needs permission to create authenticated audio assets (resource type video). Users, room settings, queues, playback state, track metadata, messages and listening history are stored in MongoDB. MongoDB stores each uploaded track’s Cloudinary public ID, file format and byte size. The API checks a stream ticket and proxies the requested bytes from Cloudinary.

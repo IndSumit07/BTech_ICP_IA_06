@@ -1,13 +1,19 @@
 const SESSION_KEY = "pulsesync_session_v1";
 
+function defaultBackendOrigin() {
+  return window.location.origin === "https://pulse-sync-mu.vercel.app"
+    ? "https://pulse-sync-k4q9.onrender.com"
+    : window.location.origin;
+}
+
 export function getApiBase() {
   return (
-    import.meta.env.VITE_API_BASE_URL || window.location.origin + "/api/v1"
+    import.meta.env.VITE_API_BASE_URL || defaultBackendOrigin() + "/api/v1"
   ).replace(/\/+$/, "");
 }
 
 export function getSocketUrl() {
-  return (import.meta.env.VITE_SOCKET_URL || window.location.origin).replace(
+  return (import.meta.env.VITE_SOCKET_URL || defaultBackendOrigin()).replace(
     /\/+$/,
     "",
   );
