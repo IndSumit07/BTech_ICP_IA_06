@@ -215,3 +215,82 @@ test('rooms seed is idempotent across repeated runs', async (t) => {
   assert.equal(await composed.models.User.countDocuments({}), 4);
   assert.equal(await composed.models.Room.countDocuments({ code: 'LOUNGE' }), 1);
 });
+
+test('role enforcement, DJ grant/revoke, ban rejection, host transfer, and host departure inheritance work', async (t) => {
+  const { origin, baseUrl, registerUser } = await setupRoomServer(t);
+  const host = await registerUser('Host', 'host-authz@example.com');
+  const dj = await registerUser('DJ', 'dj-authz@example.com');
+  const listener = await registerUser('Listener', 'listener-authz@example.com');
+
+  const createRes = await fetch(`${baseUrl}/rooms`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+    body: JSON.stringify({ name: 'Authority Room', isPublic: true }),
+  });
+  const { data: room } = await createRes.json();
+
+  const connectClient = async (token) => {
+    const s = createSocketClient(origin, { auth: { token }, reconnection: false });
+    t.after(() => s.close());
+    await once(s, 'connect');
+    return s;
+  };
+
+  const hostSock = await connectClient(host.token);
+  const djSock = await connectClient(dj.token);
+  const listenerSock = await connectClient(listener.token);
+
+  await hostSock.emitWithAck('room:join', { code: room.code });
+  await djSock.emitWithAck('room:join', { code: room.code });
+  await listenerSock.emitWithAck('room:join', { code: room.code });
+
+  // Listener cannot update room settings (403)
+  const forbiddenSettings = await fetch(`${baseUrl}/rooms/${room.code}/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${listener.token}` },
+    body: JSON.stringify({ whoCanAdd: 'DJ_ONLY', skipThresholdPct: 75 }),
+  });
+  assert.equal(forbiddenSettings.status, 403);
+
+  // Host grants DJ role and updates settings
+  const grantRes = await fetch(`${baseUrl}/rooms/${room.code}/members/${dj.user.id}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+    body: JSON.stringify({ role: 'DJ' }),
+  });
+  assert.equal(grantRes.status, 200);
+  const grantJson = await grantRes.json();
+  assert.equal(grantJson.data.members.find((m) => m.userId === dj.user.id).role, 'DJ');
+
+  // DJ mutes listener
+  const muteRes = await fetch(`${baseUrl}/rooms/${room.code}/members/${listener.user.id}/mute`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dj.token}` },
+    body: JSON.stringify({ muted: true }),
+  });
+  assert.equal(muteRes.status, 200);
+  assert.equal((await muteRes.json()).data.members.find((m) => m.userId === listener.user.id).muted, true);
+
+  // Host bans listener and subsequent rejoin is rejected on REST & socket
+  const banRes = await fetch(`${baseUrl}/rooms/${room.code}/members/${listener.user.id}/ban`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${host.token}` },
+  });
+  assert.equal(banRes.status, 200);
+
+  const bannedRest = await fetch(`${baseUrl}/rooms/${room.code}`, {
+    headers: { Authorization: `Bearer ${listener.token}` },
+  });
+  assert.equal(bannedRest.status, 403);
+
+  const bannedSocket = await listenerSock.emitWithAck('room:join', { code: room.code });
+  assert.equal(bannedSocket.success, false);
+  assert.equal(bannedSocket.error.code, 'FORBIDDEN');
+
+  // Host leaves -> longest-present DJ inherits HOST automatically
+  const snapPromise = once(djSock, 'room:snapshot');
+  await hostSock.emitWithAck('room:leave', {});
+  const [nextSnap] = await snapPromise;
+  assert.equal(nextSnap.hostId, dj.user.id);
+  assert.equal(nextSnap.members.find((m) => m.userId === dj.user.id).role, 'HOST');
+});

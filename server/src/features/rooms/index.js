@@ -89,12 +89,43 @@ export function createFeature(ctx) {
     authenticateToken: authGuards.authenticateToken,
   };
 
+  const emptyTimers = new Map();
+  const emptyRoomTimeoutMs = ctx.emptyRoomTimeoutMs ?? 10 * 60 * 1000;
+
+  function cancelEmptyTimer(code) {
+    const timer = emptyTimers.get(code);
+    if (timer) {
+      clearTimeout(timer);
+      emptyTimers.delete(code);
+    }
+  }
+
+  function scheduleEmptyTimer(code) {
+    cancelEmptyTimer(code);
+    const timer = setTimeout(async () => {
+      emptyTimers.delete(code);
+      try {
+        await ctx.roomStore.mutate(code, (draft) => {
+          if (ctx.roomStore.activeIds(code).length === 0 && draft.emptySince !== null) {
+            draft.status = 'CLOSED';
+          }
+        });
+      } catch {
+        // Room already deleted or closed
+      }
+    }, emptyRoomTimeoutMs);
+    timer.unref?.();
+    emptyTimers.set(code, timer);
+  }
+
   const roomService = createRoomService({
     Room: ctx.models.Room,
     User,
     roomStore: ctx.roomStore,
     ports: ctx.ports,
     config: ctx.config,
+    ioRef: () => boundIo,
+    onRoomEmpty: scheduleEmptyTimer,
   });
 
   function register({ router, io }) {
@@ -116,6 +147,8 @@ export function createFeature(ctx) {
       ports: ctx.ports,
       config: ctx.config,
       recordRecentRoom: roomService.recordRecentRoom,
+      onRoomEmpty: scheduleEmptyTimer,
+      onRoomActive: cancelEmptyTimer,
     });
   }
 
