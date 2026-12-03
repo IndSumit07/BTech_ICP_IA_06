@@ -251,12 +251,10 @@ export function Library({ session, api, media }) {
                     ))}
                   </div>
 
-                  <small style={{ color: "var(--ps-text-muted)" }}>
-                    Licence: {track.licence}
-                  </small>
-                  <small style={{ color: "var(--ps-text-muted)" }}>
-                    {track.attribution}
-                  </small>
+                  <details className="ps-track-credits">
+                    <summary>Track credits</summary>
+                    <p>{track.licence}<br />{track.attribution}</p>
+                  </details>
 
                   <div style={{ marginTop: "auto", display: "flex", gap: "0.5rem" }}>
                     <button

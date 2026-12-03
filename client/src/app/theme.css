@@ -509,3 +509,13 @@ textarea {
 .ps-track-card {background:white}
 .ps-card h1,.ps-room-title {letter-spacing:-.045em}
 @media(max-width:720px){.ps-entry{grid-template-columns:1fr;margin:0 auto}.ps-entry-art{min-height:170px}.ps-record{width:230px;right:-30px;bottom:48%}.ps-entry-caption h1{font-size:2.4rem}.ps-entry .rooms-auth-wrap{width:100%}.ps-header-inner{padding:.65rem 1rem}}
+
+.ps-track-credits { color: var(--ps-text-muted); font-size: .84rem; }
+.ps-track-credits summary { cursor: pointer; width: fit-content; }
+.ps-track-credits p { margin: .45rem 0 0; }
+.ps-track-card .ps-cover { width: 68px; height: 68px; }
+.rooms-btn-primary:hover:not(:disabled),
+.playback-controls button:first-child:hover:not(:disabled) {
+  background: var(--ps-accent-hover);
+  color: white;
+}
