@@ -1,0 +1,53 @@
+{
+  "info": {
+    "name": "PS06 community",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api/v1"
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "users/me/stats",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/users/me/stats"
+      }
+    },
+    {
+      "name": "rooms/{{code}}/history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/rooms/{{code}}/history?page=1&limit=20"
+      }
+    },
+    {
+      "name": "rooms/{{code}}/messages",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/rooms/{{code}}/messages"
+      }
+    }
+  ]
+}
