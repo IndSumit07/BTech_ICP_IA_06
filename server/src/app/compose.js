@@ -16,7 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FEATURES_DIR = path.resolve(__dirname, '../features');
 
 export function roomChannel(code) {
-  return `room:${String(code).trim().toUpperCase()}`;
+  return String(code).trim().toUpperCase();
 }
 
 async function loadOptionalFeature(name) {
@@ -70,8 +70,14 @@ export async function composeApp({ config, io, mongooseInstance = mongoose, secu
     io.to(roomChannel(code)).emit(event, payload);
   }
 
+  const db = mongooseInstance.connection;
+  if (db && !db.base) {
+    db.base = mongooseInstance;
+  }
+
   const ctx = {
     config,
+    db,
     mongoose: mongooseInstance,
     models: { Room: RoomModel },
     ports,
@@ -102,13 +108,30 @@ export async function composeApp({ config, io, mongooseInstance = mongoose, secu
     }
   }
 
+  if (ctx.authGuards?.optionalAuth) {
+    router.use(ctx.authGuards.optionalAuth);
+  }
+
   if (io && ctx.authGuards?.socketAuthMiddleware) {
     io.use(ctx.authGuards.socketAuthMiddleware);
   }
 
+  const noopRoomTarget = { emit() {}, fetchSockets: async () => [] };
+  const socketServer = io || {
+    use() {},
+    on() {},
+    to() {
+      return noopRoomTarget;
+    },
+    in() {
+      return noopRoomTarget;
+    },
+    fetchSockets: async () => [],
+  };
+
   for (const { feature } of createdFeatures) {
     if (typeof feature?.register === 'function') {
-      await feature.register({ router, io });
+      await feature.register({ router, io: socketServer });
     }
   }
 

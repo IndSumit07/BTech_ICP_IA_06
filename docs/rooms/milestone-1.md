@@ -22,6 +22,6 @@
 - **2026-12-03**: Implemented Milestone 1 server foundation, JWT/bcrypt auth REST + Socket.IO session guards, `roomStore` serialized lock, seed runner, and client `Auth`/`Home` components per `TEAM-CONTRACT.md`.
 
 ## Notes for Teammates
-- M2/M3/M4: `compose.js` automatically discovers `server/src/features/<name>/index.js` (`createFeature(ctx)` + `roomFields`) once committed.
+- M2/M3/M4: `compose.js` automatically discovers `server/src/features/<name>/index.js` (`createFeature(ctx)` + `roomFields`) once committed, passes `ctx.db` (`mongoose.connection`), populates both `req.user.id` and `req.user.userId` (plus `socket.data.userId`), and uses uppercase room `code` as the Socket.IO room channel.
 - M4: `client/src/features/rooms/index.js` exports `Auth`, `Home`, `Members`, and `AdminModeration` with the `{ session, api, socket, room, media, navigate, onSessionChange }` contract.
-- Local MongoDB (`127.0.0.1:27017`) was not running during automated unit/integration test execution; `auth.test.js` verifies real Express, Socket.IO, bcrypt, JWT, Zod, Helmet, CORS, and rate-limiter behavior using an in-memory Mongoose-shaped store adapter.
+- Automated verification after rebasing onto `origin/main`: `npm run lint` passed with 0 errors, and `npm test` passed all 17/17 tests across `rooms`, `app`, `playback`, and `community` (including `community.integration.test.cjs` backed by `mongodb-memory-server`).

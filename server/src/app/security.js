@@ -355,6 +355,7 @@ export function createAuthGuards({ config, userStore, tokenRevocationStore }) {
     }
 
     return {
+      id: String(user._id || user.id),
       userId: String(user._id || user.id),
       name: user.name,
       email: user.email,
@@ -371,6 +372,15 @@ export function createAuthGuards({ config, userStore, tokenRevocationStore }) {
     next();
   });
 
+  const optionalAuth = asyncHandler(async (req, _res, next) => {
+    const token = extractBearerToken(req.headers.authorization);
+    if (token) {
+      req.user = await authenticateToken(token);
+      req.authToken = token;
+    }
+    next();
+  });
+
   function socketAuthMiddleware(socket, next) {
     const token =
       typeof socket.handshake?.auth?.token === 'string'
@@ -380,6 +390,7 @@ export function createAuthGuards({ config, userStore, tokenRevocationStore }) {
     authenticateToken(token)
       .then((user) => {
         socket.data.user = user;
+        socket.data.userId = user.userId;
         socket.data.jti = user.jti;
         next();
       })
@@ -397,6 +408,7 @@ export function createAuthGuards({ config, userStore, tokenRevocationStore }) {
   return {
     authenticateToken,
     requireAuth,
+    optionalAuth,
     socketAuthMiddleware,
   };
 }
