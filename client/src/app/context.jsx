@@ -95,6 +95,8 @@ export function AppProvider({
             });
 
       if (!response.ok || parsed?.success === false) {
+        // An expired or previous demo token cannot authenticate this session.
+        if (response.status === 401 && session?.token) onSessionChange(null);
         const message =
           parsed?.error?.message ||
           parsed?.message ||
@@ -108,7 +110,7 @@ export function AppProvider({
 
       return parsed?.data !== undefined ? parsed.data : parsed;
     },
-    [session?.token, fetchImpl],
+    [session?.token, fetchImpl, onSessionChange],
   );
 
   // Single authenticated socket per active session

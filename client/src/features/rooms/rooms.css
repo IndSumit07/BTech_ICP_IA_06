@@ -1,13 +1,13 @@
 .rooms-surface {
-  --rooms-bg: var(--surface, #12151f);
-  --rooms-card: var(--surface-elevated, #191e2c);
-  --rooms-border: var(--border, #2a3145);
-  --rooms-text: var(--text-primary, #f3f5fa);
-  --rooms-muted: var(--text-secondary, #9ea8c2);
-  --rooms-accent: var(--accent, #1ed760);
-  --rooms-accent-ink: var(--accent-ink, #07130b);
-  --rooms-danger: var(--danger, #f87171);
-  --rooms-focus: var(--focus-ring, #7dd3fc);
+  --rooms-bg: var(--ps-surface-2);
+  --rooms-card: var(--ps-surface);
+  --rooms-border: var(--ps-border);
+  --rooms-text: var(--ps-text);
+  --rooms-muted: var(--ps-text-muted);
+  --rooms-accent: var(--ps-accent);
+  --rooms-accent-ink: var(--ps-accent-ink);
+  --rooms-danger: var(--ps-danger);
+  --rooms-focus: var(--ps-accent);
   color: var(--rooms-text);
   width: 100%;
   box-sizing: border-box;
@@ -86,7 +86,7 @@
 .rooms-tab[aria-selected='true'] {
   background: var(--rooms-card);
   color: var(--rooms-text);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  box-shadow: 0 1px 4px rgb(18 46 31 / 0.12);
 }
 
 .rooms-form {
@@ -139,7 +139,7 @@
   font-size: 0.9rem;
   border: 1px solid var(--rooms-danger);
   background: rgb(248 113 113 / 0.12);
-  color: #fecaca;
+  color: #942a36;
 }
 
 .rooms-status {
@@ -148,7 +148,7 @@
   font-size: 0.9rem;
   border: 1px solid var(--rooms-accent);
   background: rgb(30 215 96 / 0.12);
-  color: #bbf7d0;
+  color: #195936;
 }
 
 .rooms-btn {
@@ -207,8 +207,8 @@
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 700;
-  background: rgb(125 211 252 / 0.14);
-  color: #bae6fd;
+  background: #e6f2e9;
+  color: #275940;
 }
 
 @media (max-width: 420px) {

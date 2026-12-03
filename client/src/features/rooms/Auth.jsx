@@ -135,10 +135,10 @@ export function Auth({ session, api, navigate, onSessionChange }) {
   return (
     <section className="rooms-surface rooms-auth-wrap" aria-labelledby={headingId}>
       <h1 id={headingId} className="rooms-title">
-        {mode === 'login' ? 'Sign in to listen together' : 'Create your listener account'}
+        {mode === 'login' ? 'Welcome back' : 'Create your listener account'}
       </h1>
       <p className="rooms-subtitle">
-        Join synced music rooms, vote on queues, and share tracks.
+        {mode === 'login' ? 'Sign in to your PulseSync account.' : 'Create an account to start a listening room.'}
       </p>
 
       <div className="rooms-tabs" role="tablist" aria-label="Authentication mode">

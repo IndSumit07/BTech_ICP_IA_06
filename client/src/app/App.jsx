@@ -158,7 +158,7 @@ export function AppRoutes({ features }) {
                 </button>
               </>
             ) : (
-              <span className="ps-badge">Guest</span>
+              null
             )}
           </div>
         </div>
@@ -176,11 +176,11 @@ export function AppRoutes({ features }) {
                   <FeatureMissing name="Rooms Home" owner="M1" />
                 )
               ) : Auth ? (
-                <section className="ps-card">
-                  <h1>Welcome to PulseSync</h1>
-                  <p>
-                    Listen together in sync across laptop and mobile devices.
-                  </p>
+                <section className="ps-entry">
+                  <div className="ps-entry-art">
+                    <div className="ps-record" aria-hidden="true"><span/></div>
+                    <div className="ps-entry-caption"><h1>Listen together.</h1><p>One shared queue. Everyone in sync.</p></div>
+                  </div>
                   <Auth {...sharedProps} />
                 </section>
               ) : (
