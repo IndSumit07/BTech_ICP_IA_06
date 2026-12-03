@@ -110,7 +110,13 @@ export function createFeature(ctx) {
       roomService,
       requireAuth: authGuards.requireAuth,
     });
-    registerSocketSessionHandlers({ io, roomStore: ctx.roomStore });
+    registerSocketSessionHandlers({
+      io,
+      roomStore: ctx.roomStore,
+      ports: ctx.ports,
+      config: ctx.config,
+      recordRecentRoom: roomService.recordRecentRoom,
+    });
   }
 
   async function seed() {

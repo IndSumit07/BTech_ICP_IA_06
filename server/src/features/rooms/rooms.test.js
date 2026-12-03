@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { once } from 'node:events';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Server as SocketIOServer } from 'socket.io';
+import { io as createSocketClient } from 'socket.io-client';
 import { composeApp } from '../../app/compose.js';
 import { loadConfig } from '../../app/security.js';
 
@@ -20,21 +24,23 @@ async function setupRoomServer(t) {
     JWT_SECRET: 'rooms-test-secret-key-at-least-32-chars',
   });
 
+  const io = new SocketIOServer();
   const composed = await composeApp({
     config,
+    io,
     mongooseInstance: isolatedMongoose,
     securityOptions: { apiLimit: 500, authLimit: 500 },
   });
 
-  const server = composed.app.listen(0, '127.0.0.1');
-  await new Promise((resolve, reject) => {
-    server.once('listening', resolve);
-    server.once('error', reject);
-  });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const server = http.createServer(composed.app);
+  io.attach(server);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => io.close(resolve)));
 
   const { port } = server.address();
-  const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+  const origin = `http://127.0.0.1:${port}`;
+  const baseUrl = `${origin}/api/v1`;
 
   async function registerUser(name, email) {
     const res = await fetch(`${baseUrl}/auth/register`, {
@@ -47,7 +53,7 @@ async function setupRoomServer(t) {
     return json.data;
   }
 
-  return { baseUrl, composed, registerUser };
+  return { origin, baseUrl, composed, registerUser };
 }
 
 test('create room, public discovery excludes private rooms, pagination and recent rooms work', async (t) => {
@@ -123,4 +129,73 @@ test('create room, public discovery excludes private rooms, pagination and recen
   assert.equal(recentRes.status, 200);
   const recentJson = await recentRes.json();
   assert.equal(recentJson.data.items.length, 2);
+});
+
+test('socket room:join, rejoin, multiple tabs, and room switching maintain presence and snapshots', async (t) => {
+  const { origin, baseUrl, composed, registerUser } = await setupRoomServer(t);
+  const host = await registerUser('Host', 'host-sock@example.com');
+  const listener = await registerUser('Listener', 'listener-sock@example.com');
+
+  const createRes = await fetch(`${baseUrl}/rooms`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${host.token}`,
+    },
+    body: JSON.stringify({ name: 'Sync Lounge', isPublic: true }),
+  });
+  const { data: room } = await createRes.json();
+
+  const createRes2 = await fetch(`${baseUrl}/rooms`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${host.token}`,
+    },
+    body: JSON.stringify({ name: 'Room Two', isPublic: true }),
+  });
+  const { data: room2 } = await createRes2.json();
+
+  const connectClient = async (token) => {
+    const s = createSocketClient(origin, { auth: { token }, reconnection: false });
+    t.after(() => s.close());
+    await once(s, 'connect');
+    return s;
+  };
+
+  const hostSock = await connectClient(host.token);
+  const tab1 = await connectClient(listener.token);
+  const tab2 = await connectClient(listener.token);
+
+  const hostJoin = await hostSock.emitWithAck('room:join', { code: room.code });
+  assert.equal(hostJoin.success, true);
+  assert.equal(hostJoin.data.members.length, 1);
+
+  const tab1Join = await tab1.emitWithAck('room:join', { code: room.code });
+  assert.equal(tab1Join.success, true);
+  assert.equal(tab1Join.data.members.length, 2);
+
+  // Second tab for same listener keeps distinct activeIds count at 2
+  const tab2Join = await tab2.emitWithAck('room:join', { code: room.code });
+  assert.equal(tab2Join.success, true);
+  assert.equal(composed.ports.rooms.activeIds(room.code).length, 2);
+
+  // Closing tab1 keeps listener active via tab2
+  await tab1.emitWithAck('room:leave', {});
+  assert.equal(composed.ports.rooms.activeIds(room.code).length, 2);
+
+  // Closing tab2 removes listener from activeIds and members
+  await tab2.emitWithAck('room:leave', {});
+  assert.equal(composed.ports.rooms.activeIds(room.code).length, 1);
+
+  // Rejoin works cleanly
+  const rejoin = await tab2.emitWithAck('room:join', { code: room.code });
+  assert.equal(rejoin.success, true);
+  assert.equal(composed.ports.rooms.activeIds(room.code).length, 2);
+
+  // Switching to room2 leaves room1 automatically
+  const switched = await tab2.emitWithAck('room:join', { code: room2.code });
+  assert.equal(switched.success, true);
+  assert.equal(composed.ports.rooms.activeIds(room.code).length, 1);
+  assert.equal(composed.ports.rooms.activeIds(room2.code).length, 1);
 });
