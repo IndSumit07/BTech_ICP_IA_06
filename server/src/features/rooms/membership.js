@@ -82,8 +82,20 @@ export function registerSocketSessionHandlers({
       await roomStore.mutate(prevCode, async (draft) => {
         const effects = [];
         const idx = (draft.members || []).findIndex((m) => String(m.userId) === uid);
+        let hostChanged = false;
         if (idx >= 0) {
-          draft.members.splice(idx, 1);
+          const [removed] = draft.members.splice(idx, 1);
+          if (removed?.role === 'HOST' && draft.members.length > 0) {
+            const sorted = [...draft.members].sort((a, b) => {
+              const rankA = a.role === 'DJ' ? 0 : 1;
+              const rankB = b.role === 'DJ' ? 0 : 1;
+              return rankA - rankB || (a.joinedAt ?? 0) - (b.joinedAt ?? 0);
+            });
+            const successor = sorted[0];
+            successor.role = 'HOST';
+            draft.hostId = String(successor.userId);
+            hostChanged = true;
+          }
         }
 
         const activeNow = roomStore.activeIds(prevCode);
@@ -100,7 +112,22 @@ export function registerSocketSessionHandlers({
 
         const memberViews = toMemberViews(draft.members);
         const at = Date.now();
-        effects.push(() => {
+        effects.push(async () => {
+          if (hostChanged) {
+            const sockets = await io.in(prevCode).fetchSockets();
+            for (const s of sockets) {
+              if (String(s.data?.userId) === String(draft.hostId)) {
+                s.data.role = 'HOST';
+              }
+            }
+            const snap = buildRoomSnapshot(draft, {
+              ports,
+              activeIds: activeNow,
+              serverNow: at,
+              clientUrl: config?.clientUrls?.[0] || '',
+            });
+            io.to(prevCode).emit('room:snapshot', snap);
+          }
           io.to(prevCode).emit('room:members', { members: memberViews });
         });
         if (ports?.community?.onPresenceCommitted) {

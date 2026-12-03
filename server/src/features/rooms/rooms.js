@@ -43,6 +43,21 @@ export const listPublicRoomsQuerySchema = z.object({
   search: z.string().trim().max(80).optional().default(''),
 });
 
+export const updateRoomSettingsSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  isPublic: z.boolean().optional(),
+  whoCanAdd: z.enum(['EVERYONE', 'DJ_ONLY']).optional(),
+  skipThresholdPct: z.number().int().min(1).max(100).optional(),
+});
+
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(['DJ', 'LISTENER']),
+});
+
+export const muteMemberSchema = z.object({
+  muted: z.boolean(),
+});
+
 export function buildRoomSnapshot(room, { ports, activeIds = [], serverNow = Date.now(), clientUrl = '' } = {}) {
   const queue = ports?.community?.queueView
     ? ports.community.queueView(room)
@@ -95,7 +110,15 @@ export function buildRoomSnapshot(room, { ports, activeIds = [], serverNow = Dat
   };
 }
 
-export function createRoomService({ Room, User, roomStore, ports, config }) {
+export function createRoomService({
+  Room,
+  User,
+  roomStore,
+  ports,
+  config,
+  ioRef,
+  onRoomEmpty,
+}) {
   async function generateUniqueCode() {
     for (let attempt = 0; attempt < 8; attempt++) {
       const code = generateRoomCode(6);
@@ -256,12 +279,230 @@ export function createRoomService({ Room, User, roomStore, ports, config }) {
     });
   }
 
+  async function syncRoomSocketRoles(code, members) {
+    const io = typeof ioRef === 'function' ? ioRef() : ioRef;
+    if (!io || typeof io.in !== 'function') return;
+    const roleByUser = new Map(members.map((m) => [String(m.userId), m.role]));
+    const sockets = await io.in(code).fetchSockets();
+    for (const s of sockets) {
+      const uid = String(s.data?.userId || '');
+      if (roleByUser.has(uid)) {
+        s.data.role = roleByUser.get(uid);
+      }
+    }
+  }
+
+  async function evictUserSockets(code, targetUserId, eventName, reason) {
+    const io = typeof ioRef === 'function' ? ioRef() : ioRef;
+    if (!io || typeof io.in !== 'function') return;
+    const sockets = await io.in(code).fetchSockets();
+    for (const s of sockets) {
+      if (String(s.data?.userId) === String(targetUserId)) {
+        s.emit(eventName, { code, reason });
+        s.leave(code);
+        roomStore.trackSocketLeave(code, s.id);
+        s.data.roomCode = null;
+        s.data.role = null;
+      }
+    }
+  }
+
+  function pushRoomUpdates(code, snapshot) {
+    const io = typeof ioRef === 'function' ? ioRef() : ioRef;
+    if (!io) return;
+    io.to(code).emit('room:members', { members: snapshot.members });
+    io.to(code).emit('room:snapshot', snapshot);
+  }
+
+  async function updateSettings(code, actorUserId, patch) {
+    const normalized = normalizeRoomCode(code);
+    return roomStore.mutate(normalized, async (draft) => {
+      ports.rooms.requireHost(draft, actorUserId);
+      if (patch.name !== undefined) draft.name = patch.name.trim();
+      if (patch.isPublic !== undefined) draft.isPublic = patch.isPublic;
+      if (patch.whoCanAdd !== undefined) draft.settings.whoCanAdd = patch.whoCanAdd;
+      if (patch.skipThresholdPct !== undefined) {
+        draft.settings.skipThresholdPct = patch.skipThresholdPct;
+      }
+
+      const effects = [];
+      if (ports?.community?.reconcileSkip) {
+        await ports.community.reconcileSkip(draft, effects);
+      }
+
+      const snap = buildRoomSnapshot(draft, {
+        ports,
+        activeIds: roomStore.activeIds(normalized),
+        serverNow: Date.now(),
+        clientUrl: config.clientUrls?.[0] || '',
+      });
+      effects.push(() => pushRoomUpdates(normalized, snap));
+      return { value: snap, effects };
+    });
+  }
+
+  async function setMemberRole(code, actorUserId, targetUserId, role) {
+    const normalized = normalizeRoomCode(code);
+    const targetId = String(targetUserId);
+    return roomStore.mutate(normalized, async (draft) => {
+      ports.rooms.requireHost(draft, actorUserId);
+      if (String(actorUserId) === targetId) {
+        throw httpError(400, 'VALIDATION_ERROR', 'Use transfer to change host role');
+      }
+      const target = (draft.members || []).find((m) => String(m.userId) === targetId);
+      if (!target) {
+        throw httpError(404, 'NOT_FOUND', 'Member is not in this room');
+      }
+      target.role = role;
+
+      const snap = buildRoomSnapshot(draft, {
+        ports,
+        activeIds: roomStore.activeIds(normalized),
+        serverNow: Date.now(),
+        clientUrl: config.clientUrls?.[0] || '',
+      });
+
+      const effects = [
+        () => syncRoomSocketRoles(normalized, draft.members),
+        () => pushRoomUpdates(normalized, snap),
+      ];
+      return { value: snap, effects };
+    });
+  }
+
+  async function muteMember(code, actorUserId, targetUserId, muted) {
+    const normalized = normalizeRoomCode(code);
+    const targetId = String(targetUserId);
+    return roomStore.mutate(normalized, async (draft) => {
+      ports.rooms.requireDJ(draft, actorUserId);
+      const target = (draft.members || []).find((m) => String(m.userId) === targetId);
+      if (!target) {
+        throw httpError(404, 'NOT_FOUND', 'Member is not in this room');
+      }
+      if (target.role === 'HOST') {
+        throw httpError(403, 'FORBIDDEN', 'Cannot mute the room host');
+      }
+      target.muted = Boolean(muted);
+
+      const snap = buildRoomSnapshot(draft, {
+        ports,
+        activeIds: roomStore.activeIds(normalized),
+        serverNow: Date.now(),
+        clientUrl: config.clientUrls?.[0] || '',
+      });
+      return {
+        value: snap,
+        effects: [() => pushRoomUpdates(normalized, snap)],
+      };
+    });
+  }
+
+  async function removeMember(code, actorUserId, targetUserId, { ban = false } = {}) {
+    const normalized = normalizeRoomCode(code);
+    const targetId = String(targetUserId);
+    return roomStore.mutate(normalized, async (draft) => {
+      if (ban) {
+        ports.rooms.requireHost(draft, actorUserId);
+      } else {
+        ports.rooms.requireDJ(draft, actorUserId);
+      }
+      if (String(actorUserId) === targetId || String(draft.hostId) === targetId) {
+        throw httpError(403, 'FORBIDDEN', 'Cannot remove the room host');
+      }
+
+      const idx = (draft.members || []).findIndex((m) => String(m.userId) === targetId);
+      if (idx >= 0) {
+        draft.members.splice(idx, 1);
+      }
+      if (ban && !(draft.bannedUserIds || []).includes(targetId)) {
+        draft.bannedUserIds.push(targetId);
+      }
+
+      await evictUserSockets(
+        normalized,
+        targetId,
+        ban ? 'room:banned' : 'room:kicked',
+        ban ? 'Banned by host' : 'Removed from room'
+      );
+
+      const activeNow = roomStore.activeIds(normalized);
+      const effects = [];
+      if (activeNow.length === 0) {
+        draft.emptySince = Date.now();
+        if (typeof onRoomEmpty === 'function') {
+          effects.push(() => onRoomEmpty(normalized));
+        }
+      }
+      if (ports?.community?.reconcileSkip) {
+        await ports.community.reconcileSkip(draft, effects);
+      }
+
+      const snap = buildRoomSnapshot(draft, {
+        ports,
+        activeIds: activeNow,
+        serverNow: Date.now(),
+        clientUrl: config.clientUrls?.[0] || '',
+      });
+      effects.push(() => pushRoomUpdates(normalized, snap));
+      if (ports?.community?.onPresenceCommitted) {
+        effects.push(() =>
+          ports.community.onPresenceCommitted({
+            code: normalized,
+            activeUserIds: activeNow,
+            at: Date.now(),
+          })
+        );
+      }
+
+      return { value: snap, effects };
+    });
+  }
+
+  async function transferHost(code, actorUserId, targetUserId) {
+    const normalized = normalizeRoomCode(code);
+    const targetId = String(targetUserId);
+    return roomStore.mutate(normalized, async (draft) => {
+      const currentHost = ports.rooms.requireHost(draft, actorUserId);
+      const nextHost = (draft.members || []).find((m) => String(m.userId) === targetId);
+      if (!nextHost) {
+        throw httpError(404, 'NOT_FOUND', 'Target user is not in this room');
+      }
+      if (String(currentHost.userId) === targetId) {
+        throw httpError(400, 'VALIDATION_ERROR', 'You are already the host');
+      }
+
+      currentHost.role = 'DJ';
+      nextHost.role = 'HOST';
+      draft.hostId = targetId;
+
+      const snap = buildRoomSnapshot(draft, {
+        ports,
+        activeIds: roomStore.activeIds(normalized),
+        serverNow: Date.now(),
+        clientUrl: config.clientUrls?.[0] || '',
+      });
+
+      return {
+        value: snap,
+        effects: [
+          () => syncRoomSocketRoles(normalized, draft.members),
+          () => pushRoomUpdates(normalized, snap),
+        ],
+      };
+    });
+  }
+
   return {
     createRoom,
     listPublicRooms,
     listRecentRooms,
     getRoomSnapshot,
     recordRecentRoom,
+    updateSettings,
+    setMemberRole,
+    muteMember,
+    removeMember,
+    transferHost,
   };
 }
 
@@ -301,6 +542,91 @@ export function registerRoomRoutes({ router, roomService, requireAuth }) {
     asyncHandler(async (req, res) => {
       const snapshot = await roomService.getRoomSnapshot(req.params.code, req.user.userId);
       return ok(res, snapshot);
+    })
+  );
+
+  router.patch(
+    '/rooms/:code/settings',
+    requireAuth,
+    validateBody(updateRoomSettingsSchema),
+    asyncHandler(async (req, res) => {
+      const snapshot = await roomService.updateSettings(req.params.code, req.user.userId, req.body);
+      return ok(res, snapshot, 'Room settings updated');
+    })
+  );
+
+  router.patch(
+    '/rooms/:code/members/:userId/role',
+    requireAuth,
+    validateBody(updateMemberRoleSchema),
+    asyncHandler(async (req, res) => {
+      const snapshot = await roomService.setMemberRole(
+        req.params.code,
+        req.user.userId,
+        req.params.userId,
+        req.body.role
+      );
+      return ok(res, snapshot, 'Member role updated');
+    })
+  );
+
+  router.patch(
+    '/rooms/:code/members/:userId/mute',
+    requireAuth,
+    validateBody(muteMemberSchema),
+    asyncHandler(async (req, res) => {
+      const snapshot = await roomService.muteMember(
+        req.params.code,
+        req.user.userId,
+        req.params.userId,
+        req.body.muted
+      );
+      return ok(res, snapshot, 'Member mute state updated');
+    })
+  );
+
+  router.post(
+    '/rooms/:code/members/:userId/kick',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const snapshot = await roomService.removeMember(
+        req.params.code,
+        req.user.userId,
+        req.params.userId,
+        { ban: false }
+      );
+      return ok(res, snapshot, 'Member removed');
+    })
+  );
+
+  router.post(
+    '/rooms/:code/members/:userId/ban',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const snapshot = await roomService.removeMember(
+        req.params.code,
+        req.user.userId,
+        req.params.userId,
+        { ban: true }
+      );
+      return ok(res, snapshot, 'Member banned');
+    })
+  );
+
+  router.post(
+    '/rooms/:code/transfer',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const targetUserId = req.body?.userId;
+      if (!targetUserId || typeof targetUserId !== 'string') {
+        throw httpError(400, 'VALIDATION_ERROR', 'Target userId is required');
+      }
+      const snapshot = await roomService.transferHost(
+        req.params.code,
+        req.user.userId,
+        targetUserId
+      );
+      return ok(res, snapshot, 'Host transferred');
     })
   );
 }
