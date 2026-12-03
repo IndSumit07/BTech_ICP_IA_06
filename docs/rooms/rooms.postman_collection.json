@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "PS06 Rooms & Identity (M1)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "token", "value": "" },
+    { "key": "code", "value": "LOUNGE" },
+    { "key": "targetUserId", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "auth/register",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Listener Demo\",\n  \"email\": \"demo@jamsync.local\",\n  \"password\": \"Password123!\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "auth/login",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"host@jamsync.local\",\n  \"password\": \"HostUser!2026\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "auth/me",
+      "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+    },
+    {
+      "name": "auth/logout",
+      "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" }
+    },
+    {
+      "name": "rooms (create)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Late Night Lo-Fi\",\n  \"coverUrl\": \"\",\n  \"isPublic\": true\n}"
+        },
+        "url": "{{baseUrl}}/rooms"
+      }
+    },
+    {
+      "name": "rooms/public",
+      "request": { "method": "GET", "url": "{{baseUrl}}/rooms/public?page=1&limit=12&sort=listeners" }
+    },
+    {
+      "name": "rooms/recent",
+      "request": { "method": "GET", "url": "{{baseUrl}}/rooms/recent" }
+    },
+    {
+      "name": "rooms/{{code}}",
+      "request": { "method": "GET", "url": "{{baseUrl}}/rooms/{{code}}" }
+    },
+    {
+      "name": "rooms/{{code}}/settings",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"whoCanAdd\": \"DJ_ONLY\",\n  \"skipThresholdPct\": 60\n}"
+        },
+        "url": "{{baseUrl}}/rooms/{{code}}/settings"
+      }
+    },
+    {
+      "name": "rooms/{{code}}/members/{{targetUserId}}/role",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"role\": \"DJ\"\n}" },
+        "url": "{{baseUrl}}/rooms/{{code}}/members/{{targetUserId}}/role"
+      }
+    },
+    {
+      "name": "rooms/{{code}}/members/{{targetUserId}}/mute",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"muted\": true\n}" },
+        "url": "{{baseUrl}}/rooms/{{code}}/members/{{targetUserId}}/mute"
+      }
+    },
+    {
+      "name": "rooms/{{code}}/members/{{targetUserId}}/kick",
+      "request": { "method": "POST", "url": "{{baseUrl}}/rooms/{{code}}/members/{{targetUserId}}/kick" }
+    },
+    {
+      "name": "rooms/{{code}}/members/{{targetUserId}}/ban",
+      "request": { "method": "POST", "url": "{{baseUrl}}/rooms/{{code}}/members/{{targetUserId}}/ban" }
+    },
+    {
+      "name": "rooms/{{code}}/transfer",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{targetUserId}}\"\n}" },
+        "url": "{{baseUrl}}/rooms/{{code}}/transfer"
+      }
+    },
+    {
+      "name": "admin/rooms",
+      "request": { "method": "GET", "url": "{{baseUrl}}/admin/rooms?page=1&limit=20" }
+    },
+    {
+      "name": "admin/rooms/{{code}}/close",
+      "request": { "method": "POST", "url": "{{baseUrl}}/admin/rooms/{{code}}/close" }
+    },
+    {
+      "name": "admin/users",
+      "request": { "method": "GET", "url": "{{baseUrl}}/admin/users?page=1&limit=20" }
+    },
+    {
+      "name": "admin/users/{{targetUserId}}/ban",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"isBanned\": true,\n  \"banReason\": \"Policy violation\"\n}" },
+        "url": "{{baseUrl}}/admin/users/{{targetUserId}}/ban"
+      }
+    }
+  ]
+}
