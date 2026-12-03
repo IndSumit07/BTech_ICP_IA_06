@@ -259,7 +259,12 @@ export function createTrackStore(db, { mediaDir } = {}) {
   async function buildSeedManifest() {
     const manifest = [];
     // Batch 31-40 (Member 4 verified original tracks)
-    for (const spec of BATCH_31_40_SPECS) {
+    const titles = ['Dawn Signal','Sunday Steps','Metro Lines','After Rain','Peach Sunset','Coastal Air','Paper Lantern','Night Bus','Soft Signal','Summer Tape','Open Water','Morning Train','City Windows','Warm Static','Rose Quartz','Northern Sky','Quiet Streets','Green Line','Slow Current','Evening Lights'];
+    const sessionTracks = titles.map((title,i) => {
+      const base=BATCH_31_40_SPECS[i%10];
+      return {...base,id:String(i+1).padStart(2,'0'),title,baseMidi:base.baseMidi+2+Math.floor(i/10)*4,bpm:base.bpm+i+1,bars:i===0?64:12,hue:(base.hue+8*i)%360,moods:['session']};
+    });
+    for (const spec of [...sessionTracks,...BATCH_31_40_SPECS]) {
       const { audio, durationMs } = renderTrackAudioBuffer(spec);
       manifest.push({
         id: spec.id,

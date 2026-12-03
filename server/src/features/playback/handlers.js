@@ -119,7 +119,7 @@ export function createPlaybackService({ ports, timer, now = () => Date.now() }) 
     }
 
     const current = viewPlayback(draft);
-    const committedPlayback = { ...draft.playback };
+    const committedPlayback = { ...current, durationMs: draft.playback.durationMs };
     const queueSnapshot = queueChanged && community?.queueView ? community.queueView(draft) : null;
 
     effects.push(async () => {
@@ -174,7 +174,7 @@ export function createPlaybackService({ ports, timer, now = () => Date.now() }) 
       const previousItem = draft.currentItem ?? null;
       const nowMs = now();
       const { playback: nextPb, changed } = reducePlayback(
-        draft.playback,
+        { ...viewPlayback(draft), durationMs: draft.playback.durationMs },
         { action, positionMs, expectedVersion },
         nowMs
       );
@@ -185,7 +185,7 @@ export function createPlaybackService({ ports, timer, now = () => Date.now() }) 
 
       draft.playback = nextPb;
       const current = viewPlayback(draft);
-      const committedPlayback = { ...draft.playback };
+      const committedPlayback = { ...current, durationMs: draft.playback.durationMs };
 
       effects.push(async () => {
         scheduleRoomTimer(draft.code, committedPlayback);

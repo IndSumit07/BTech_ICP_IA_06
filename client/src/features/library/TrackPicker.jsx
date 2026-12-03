@@ -204,7 +204,7 @@ export function TrackPicker({ session, api, socket, room, media, searchInputRef 
               <input
                 id="priv-file"
                 type="file"
-                accept="audio/*"
+                accept=".wav,audio/wav"
                 onChange={(e) => setUpFile(e.target.files?.[0] || null)}
                 required
               />

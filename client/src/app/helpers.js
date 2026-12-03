@@ -2,12 +2,12 @@ const SESSION_KEY = "pulsesync_session_v1";
 
 export function getApiBase() {
   return (
-    import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1"
+    import.meta.env.VITE_API_BASE_URL || window.location.origin + "/api/v1"
   ).replace(/\/+$/, "");
 }
 
 export function getSocketUrl() {
-  return (import.meta.env.VITE_SOCKET_URL || "http://localhost:5000").replace(
+  return (import.meta.env.VITE_SOCKET_URL || window.location.origin).replace(
     /\/+$/,
     "",
   );

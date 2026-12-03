@@ -144,6 +144,11 @@ export async function composeApp({ config, io, mongooseInstance = mongoose, secu
   });
 
   app.use('/api/v1', router);
+  const dist = path.resolve(__dirname, '../../../client/dist');
+  if (fs.existsSync(path.join(dist, 'index.html'))) {
+    app.use(express.static(dist));
+    app.get(/^\/(?!api(?:\/|$)).*/, (_req,res)=>res.sendFile(path.join(dist,'index.html')));
+  }
   app.use(notFoundHandler);
   app.use(errorHandler);
 

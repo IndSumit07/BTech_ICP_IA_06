@@ -220,9 +220,10 @@ export function AppProvider({
   const media = useMemo(() => {
     return {
       track(id) {
-        const key = `${session?.token || "anon"}:${id}`;
+        const code = activeCodeRef.current;
+        const key = `${session?.token || "anon"}:${code || ""}:${id}`;
         if (!trackCacheRef.current.has(key)) {
-          const req = api(`/tracks/${encodeURIComponent(id)}`).catch((err) => {
+          const req = api(`/tracks/${encodeURIComponent(id)}${code ? "?code="+encodeURIComponent(code) : ""}`).catch((err) => {
             trackCacheRef.current.delete(key);
             throw err;
           });

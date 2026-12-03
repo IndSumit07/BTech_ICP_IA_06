@@ -83,7 +83,7 @@ export function Auth({ session, api, navigate, onSessionChange }) {
       const data = await api(endpoint, { method: 'POST', body });
       onSessionChange({ token: data.token, user: data.user });
       setStatusMessage(mode === 'register' ? 'Account created.' : 'Signed in.');
-      navigate('/');
+      if (!window.location.pathname.startsWith('/room/')) navigate('/');
     } catch (err) {
       setSubmitError(err?.message || 'Unable to complete authentication');
     } finally {

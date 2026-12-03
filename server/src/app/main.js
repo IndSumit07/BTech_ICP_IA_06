@@ -25,6 +25,8 @@ export async function startServer(overrides = {}) {
     securityOptions: overrides.securityOptions,
   });
 
+  await Promise.all(composed.features.map(({feature})=>feature.ready?.()));
+  composed.ports.playback.restoreTimers(await composed.models.Room.find({status:'ACTIVE','playback.isPlaying':true}).lean());
   const httpServer = http.createServer(composed.app);
   io.attach(httpServer);
 
